@@ -23,7 +23,7 @@ await migrate(db);
 const port = Number(production ? required('PORT') : (env.PORT ?? 3001));
 const appUrl = (production ? required('APP_URL') : (env.APP_URL ?? `http://localhost:${port}`)).replace(/\/$/, '');
 // On your own computer, only that computer can reach it.
-const server = createApp({ db, github, appUrl, production }).listen(port, production ? '0.0.0.0' : '127.0.0.1', (err) => {
+const server = createApp({ db, github, appUrl, production, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) }).listen(port, production ? '0.0.0.0' : '127.0.0.1', (err) => {
   if (err) throw err;
   console.log(`Listening on ${appUrl}`);
 });

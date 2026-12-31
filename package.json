@@ -2,12 +2,13 @@
   "name": "code-docs",
   "private": true,
   "type": "module",
-  "workspaces": ["server"],
+  "workspaces": ["server", "web"],
   "engines": { "node": ">=24" },
   "scripts": {
-    "start": "npm start -w server",
+    "build": "npm run -s build -w web",
+    "start": "npm run build && npm start -w server",
     "map": "npm run -s map -w server --",
-    "test": "npm test -w server",
-    "typecheck": "tsc -p server"
+    "test": "npm test --workspaces",
+    "typecheck": "tsc -p server && tsc -p web"
   }
 }

@@ -113,6 +113,15 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds }: Options
     res.json(project);
   });
 
+  /** One file of the newest version, as it was saved. */
+  router.get('/:id/file', async (req, res) => {
+    const { rows } = await db.query<{ content: string }>(
+      `SELECT f.content FROM files f JOIN snapshots s ON s.id = f.snapshot_id JOIN projects p ON p.id = s.project_id
+       WHERE p.id = $1 AND p.user_id = $2 AND f.path = $3 ORDER BY s.created_at DESC LIMIT 1`, [req.params.id, res.locals.user.id, String(req.query.path ?? '').replaceAll('\0', '')]);
+    if (!rows[0]) throw new UserError(404, 'File not found.');
+    res.json(rows[0]);
+  });
+
   /** Deletes the project with all of its code. */
   router.delete('/:id', async (req, res) => {
     const { rows } = await db.query('DELETE FROM projects WHERE id = $1 AND user_id = $2 RETURNING id', [req.params.id, res.locals.user.id]);

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
 import { MulterError } from 'multer';
 import { authRoutes, requireUser, type GitHubApp } from './auth.ts';
@@ -16,6 +18,8 @@ interface Options {
   mapSeconds?: number;
   authLimit?: number;
   addLimit?: number;
+  /** Folder with the built web page. */
+  webDir?: string;
 }
 
 /** Refuses changes that a browser sends from another website. */
@@ -42,11 +46,19 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   }
 };
 
-export function createApp({ db, github, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30 }: Options) {
+export function createApp({ db, github, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, webDir }: Options) {
   const app = express();
   app.disable('x-powered-by');
   // Behind one hosting proxy, this gives the rate limiter the visitor's real address.
   if (production) app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    // The page only runs its own scripts, and other websites can't show it inside theirs.
+    res.set({
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+    });
+    next();
+  });
   app.use(sameOriginOnly);
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -55,6 +67,11 @@ export function createApp({ db, github, appUrl = 'http://localhost:3001', produc
   app.use(express.json({ limit: '10kb' }));
   app.use('/api/auth', authRoutes({ db, get, github, appUrl, secureCookies: production, authLimit }));
   app.use('/api/projects', requireUser(db), projectRoutes({ db, get, atOnce, addLimit, mapSeconds }));
+  if (webDir && existsSync(webDir)) {
+    app.use(express.static(webDir));
+    // Addresses like /projects/… are pages inside the web app.
+    app.get(/^\/(?!api\/|assets\/)/, (_req, res) => res.sendFile(path.join(webDir, 'index.html')));
+  }
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });

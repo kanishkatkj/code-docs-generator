@@ -28,6 +28,7 @@ test("nobody can see or delete someone else's project", async (t) => {
   const { id } = (await owner.zip(small)).body;
   for (const [who, status] of [[other, 404], [visitor(), 401]] as const) {
     assert.equal((await who.raw(`/api/projects/${id}`)).status, status);
+    assert.equal((await who.raw(`/api/projects/${id}/file?path=a.ts`)).status, status);
     assert.equal((await who.raw(`/api/projects/${id}`, { method: 'DELETE' })).status, status);
   }
   assert.deepEqual((await other.raw('/api/projects')).body, []);
@@ -44,6 +45,13 @@ test('needs a sign-in to add projects, and blocks other websites', async (t) => 
   const { id } = (await v.zip(small)).body;
   for (const origin of ['https://evil.com', 'null']) assert.equal((await v.raw(`/api/projects/${id}`, { method: 'DELETE', headers: { origin } })).status, 403);
   assert.equal((await v.raw(`/api/projects/${id}`)).status, 200);
+});
+
+test("shows a file's code", async (t) => {
+  const v = await (await startServer(t)).user();
+  const { id } = (await v.zip(small)).body;
+  assert.deepEqual((await v.raw(`/api/projects/${id}/file?path=a.ts`)).body, { content: 'export const a = 1;' });
+  for (const query of ['', '?path=b.ts', '?path=../a.ts', '?path=%00', '?path=a.ts&path=b.ts']) assert.equal((await v.raw(`/api/projects/${id}/file${query}`)).status, 404);
 });
 
 test('never saves keys', async (t) => {

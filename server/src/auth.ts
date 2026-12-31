@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import express, { type CookieOptions, type Request, type RequestHandler } from 'express';
+import express, { type CookieOptions, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { Db } from './db.ts';
 import { UserError } from './user-error.ts';
@@ -56,10 +56,12 @@ export function authRoutes({ db, get, github, appUrl, secureCookies, authLimit }
   const router = express.Router();
   const cookie: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: secureCookies, path: '/' };
   const callback = `${appUrl}/api/auth/github/callback`;
-  const limiter = rateLimit({ windowMs: 15 * 60_000, limit: authLimit, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many tries. Wait 15 minutes.' } });
+  /** These two addresses are opened by the browser itself, so problems are shown on the web page. */
+  const goBack = (res: Response, problem: 'expired' | 'cancelled' | 'failed' | 'off' | 'busy') => res.redirect(`${appUrl}/?signin=${problem}`);
+  const limiter = rateLimit({ windowMs: 15 * 60_000, limit: authLimit, standardHeaders: 'draft-8', legacyHeaders: false, handler: (_req, res) => goBack(res, 'busy') });
 
   router.get('/github', limiter, (_req, res) => {
-    if (!github) throw new UserError(503, "GitHub sign-in isn't set up on this server.");
+    if (!github) return goBack(res, 'off');
     // GitHub sends the state back, which proves that this browser started the sign-in.
     // The verifier proves that whoever uses GitHub's code is whoever asked for it.
     const state = random();
@@ -74,14 +76,15 @@ export function authRoutes({ db, get, github, appUrl, secureCookies, authLimit }
   });
 
   router.get('/github/callback', limiter, async (req, res) => {
-    if (!github) throw new UserError(503, "GitHub sign-in isn't set up on this server.");
+    if (!github) return goBack(res, 'off');
     const [state, verifier] = readCookie(req, SIGN_IN)?.split('.') ?? [];
     res.clearCookie(SIGN_IN, cookie);
     if (!state || !verifier || typeof req.query.state !== 'string' || !same(state, req.query.state)) {
-      throw new UserError(400, 'This sign-in has expired. Start again.');
+      return goBack(res, 'expired');
     }
-    if (typeof req.query.code !== 'string') throw new UserError(400, 'Sign-in was cancelled.');
+    if (typeof req.query.code !== 'string') return goBack(res, 'cancelled');
     const person = await askGitHub(get, github, req.query.code, verifier, callback);
+    if (!person) return goBack(res, 'failed');
 
     const { rows: [user] } = await db.query<User>(
       `INSERT INTO users (github_id, name) VALUES ($1, $2)
@@ -90,8 +93,7 @@ export function authRoutes({ db, get, github, appUrl, secureCookies, authLimit }
     await db.query('DELETE FROM sessions WHERE expires_at < now()');
     await db.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))', [hashToken(token), user.id, DAYS]);
     res.cookie(SESSION, token, { ...cookie, maxAge: DAYS * 24 * 60 * 60_000 });
-    // There is no web page yet, so this shows who is signed in.
-    res.redirect(`${appUrl}/api/auth/me`);
+    res.redirect(`${appUrl}/`);
   });
 
   router.post('/logout', async (req, res) => {
@@ -108,8 +110,8 @@ export function authRoutes({ db, get, github, appUrl, secureCookies, authLimit }
   return router;
 }
 
-/** Finds out who is signing in. GitHub's token is used once here and never saved. */
-async function askGitHub(get: typeof fetch, app: GitHubApp, code: string, verifier: string, callback: string): Promise<{ id: number; login: string }> {
+/** Finds out who is signing in, or nothing if GitHub doesn't confirm it. GitHub's token is used once here and never saved. */
+async function askGitHub(get: typeof fetch, app: GitHubApp, code: string, verifier: string, callback: string): Promise<{ id: number; login: string } | undefined> {
   try {
     const signal = AbortSignal.timeout(15_000);
     const answer = await get('https://github.com/login/oauth/access_token', {
@@ -127,6 +129,6 @@ async function askGitHub(get: typeof fetch, app: GitHubApp, code: string, verifi
     return person as { id: number; login: string };
   } catch (err) {
     console.error('Sign-in failed:', err);
-    throw new UserError(502, 'GitHub could not confirm the sign-in. Try again.');
+    return undefined;
   }
 }

@@ -71,7 +71,7 @@ export async function startServer(t: TestContext, answer: Answer = () => new Res
   async function user() {
     const v = visitor();
     const res = await v.signIn(++lastId);
-    if (res.status !== 302) throw new Error(`Sign-in failed: ${JSON.stringify(res.body)}`);
+    if (!res.headers.get('location')?.endsWith('/')) throw new Error(`Sign-in failed: ${JSON.stringify(res.body)}`);
     return v;
   }
   return { asked, exchanges, github, visitor, user };
