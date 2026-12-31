@@ -50,9 +50,28 @@ export interface Route extends Place {
   conditional: boolean;
 }
 
+export interface Column extends Place {
+  name: string;
+  /** As written, like "varchar(20)". Can be empty in SQLite. */
+  type: string;
+}
+
+/** A rule that says a value must exist in another table. */
+export interface Reference extends Place {
+  columns: string[];
+  table: string;
+}
+
+/** A database table, as it is after all changes in the SQL files. The lines are where it was made. */
+export interface Table extends Place {
+  name: string;
+  columns: Column[];
+  references: Reference[];
+}
+
 /** Something the map could not work out. It is shown to people instead of being left out quietly. */
 export interface Problem extends Place {
-  kind: 'unknown-router' | 'unclear-path' | 'unclear-mount' | 'not-mounted' | 'not-reached' | 'unclear-settings' | 'framework' | 'syntax' | 'too-complex';
+  kind: 'unknown-router' | 'unclear-path' | 'unclear-mount' | 'not-mounted' | 'not-reached' | 'unclear-settings' | 'framework' | 'database' | 'syntax' | 'too-complex';
   message: string;
 }
 
@@ -65,5 +84,7 @@ export interface CodeMap {
   calls: Call[];
   settings: Setting[];
   routes: Route[];
+  /** Missing in maps that were saved before tables could be read. */
+  tables?: Table[];
   problems: Problem[];
 }

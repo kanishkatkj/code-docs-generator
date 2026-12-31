@@ -76,5 +76,5 @@ test('says when settings disappear into something unknown', () => {
 });
 
 test('an empty project', () => {
-  assert.deepEqual(map({}), { files: [], symbols: [], links: [], packages: {}, calls: [], settings: [], routes: [], problems: [] });
+  assert.deepEqual(map({}), { files: [], symbols: [], links: [], packages: {}, calls: [], settings: [], routes: [], tables: [], problems: [] });
 });

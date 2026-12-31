@@ -35,10 +35,11 @@ export function FilePanel({ project, file, lines, open, onClose }: Props) {
         <h2 ref={title} tabIndex={-1}>{file}</h2>
         <button onClick={onClose}>Close</button>
       </div>
-      <div className="junction">
+      {/* Files like SQL aren't part of the map, so nothing is known about what uses them. */}
+      {map.files.some((f) => f.file === file) && <div className="junction">
         <Side title={`Used by ${plural(usedBy.length, 'file')}`} files={usedBy} open={open} />
         <Side title={`Uses ${plural(uses.length, 'file')}`} files={uses} open={open} />
-      </div>
+      </div>}
       {symbols.length > 0 && (
         <p className="exports">Offers {symbols.map((s, i) => <span key={i}>{i > 0 && ', '}<button className="link" onClick={() => open(file, s.lines)}>{s.name}</button></span>)}</p>
       )}

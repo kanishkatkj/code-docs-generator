@@ -149,9 +149,13 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .document li { padding: 7px 0; border-top: 1px solid var(--rule); max-width: 80ch; }
 .document summary { cursor: pointer; color: var(--link); width: fit-content; }
 .document .place { white-space: normal; }
-.document table { width: auto; min-width: min(520px, 100%); }
+@media (min-width: 601px) {
+  .document table { width: auto; min-width: min(520px, 100%); }
+  .document td:first-child { white-space: nowrap; }
+}
 .diagram { background: var(--sheet); border-radius: 12px; padding: 18px; }
-.diagram svg { display: block; margin: 0 auto; }
+/* A little smaller is fine. After that, scrolling keeps the names readable. */
+.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 .diagram text { fill: var(--ink); font-size: 14px; text-anchor: middle; }
 .diagram .name { font: 650 15.5px 'Overpass Mono Variable', Consolas, monospace; }
 .diagram .box rect { fill: var(--ground); stroke: var(--link); stroke-width: 1.5; }

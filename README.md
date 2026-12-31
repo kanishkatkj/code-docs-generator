@@ -20,12 +20,16 @@ The overview shows how the most connected files use each other:
 
 ![A diagram of 14 files, with arrows from each file to the ones it uses](screenshots/diagram.jpg)
 
+And how the database tables are connected:
+
+![A diagram of database tables, with arrows from each table to the ones it points to](screenshots/database.jpg)
+
 The project in the pictures is my [knowledge assistant](https://github.com/kanishkatkj/knowledge-assistant).
 
 ## What works now
 
 - Add a project from a public GitHub link or a ZIP file
-- Get an overview with tables of its routes, settings, packages and most used files, and two diagrams. You can download it as a Markdown file, and GitHub shows the diagrams as pictures
+- Get an overview with tables of its routes, settings, packages, most used files and database tables, and three diagrams. You can download it as a Markdown file, and GitHub shows the diagrams as pictures
 - See its routes, and what a request passes through before it gets there, like a login check
 - See its settings, packages and files, with the most used files first
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
@@ -39,9 +43,11 @@ It uses the TypeScript compiler to understand the files, but never runs them. To
 
 ## The diagrams
 
-A drawing of every connection in a project is unreadable. So there are two small ones: how the folders use each other, and the 14 files with the most connections. When a diagram gets crowded, an arrow is only left out if other arrows already lead to the same place. The text above it says how many are missing, and a list below has all of them.
+A drawing of every connection in a project is unreadable. So there are small ones instead: how the folders use each other, the 14 files with the most connections, and up to 20 database tables. When a diagram gets crowded, an arrow is only left out if other arrows already lead to the same place. The text above it says how many are missing, and a list below has all of them.
 
 I compared the file diagrams of this project and my knowledge assistant with a separate search for imports. All 40 connections were real, and none were missing.
+
+The database tables come from the project's SQL files. They are followed in order, so a column that was added, renamed or deleted later is right too. To check this, I let a real Postgres run the SQL files of my knowledge assistant. It had the same 19 tables, 130 columns and 28 connections. A test does the same for this project's own tables, and for a file full of tricky SQL. MySQL, SQLite and SQL Server files work as well, but I only tested those with short examples.
 
 ## How good is the map?
 
@@ -120,6 +126,7 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 
 - Projects can have up to 500 code files and 2 MB of code.
 - Pages that come from a package, like a ready-made dashboard, aren't in the list of routes.
+- Database tables are only read from `.sql` files. For Prisma, Mongoose and similar tools, it says that it can't read them.
 - Private repos only work as a ZIP.
 - No AI is connected yet, so the web page doesn't show summaries or facts.
 - It isn't online yet.
@@ -136,7 +143,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 
 ## Where things are
 
-- `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app
+- `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app, and `tables.ts` the part that follows SQL files
 - `server/src/documents`: the overview, its diagrams, and turning it into Markdown
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread

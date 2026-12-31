@@ -9,6 +9,7 @@ Made from the code itself, version `1942cd1`, without AI.
 | Code files | 100, 19 of them tests |
 | Lines of code | 11,759 |
 | Routes | 56 |
+| Database tables | 19 |
 | Settings | 17 |
 | Packages | 24 |
 
@@ -31,7 +32,7 @@ flowchart TD
 <details>
 <summary>All connections as text</summary>
 
-| From | Uses |
+| Folder | Uses |
 | --- | --- |
 | `server` | `server/src` |
 | `server/eval` | `server/src` (34) |
@@ -77,7 +78,7 @@ flowchart TD
 <details>
 <summary>All connections as text</summary>
 
-| From | Uses |
+| File | Uses |
 | --- | --- |
 | [`server/eval/compare.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/eval/compare.ts) | [`server/eval/corpus.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/eval/corpus.ts), [`server/src/embed.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/embed.ts), [`server/src/llm.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/llm.ts) |
 | [`server/eval/corpus.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/eval/corpus.ts) | [`server/src/embed.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/embed.ts) |
@@ -173,6 +174,100 @@ Every request first passes through `unnamed function`, `sameOriginOnly`, `expres
 | GET | `/api/insights` | `requireUser` | [`server/src/insights.ts:14`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/insights.ts#L14-L20) |
 | POST | `/api/insights/gaps/:id/dismiss` | `requireUser` | [`server/src/insights.ts:22`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/insights.ts#L22-L32) |
 
+## Database
+
+Read from the SQL files in order, so later changes are included.
+
+These are 18 of the 19 tables, the ones with the most connections. Each arrow goes from a table to one that it points to, like an order to its customer. A number means that it does so more than once. To keep it readable, 9 arrows are left out where other arrows already lead the same way. The list below has all of them.
+
+```mermaid
+flowchart TD
+  accTitle: How the database tables are connected
+  b0["categories<br/>3 columns"]
+  b1["chunks<br/>10 columns"]
+  b2["claims<br/>9 columns"]
+  b3["comparisons<br/>7 columns"]
+  b4["conversations<br/>4 columns"]
+  b5["exchanges<br/>8 columns"]
+  b6["old_arrangements<br/>2 columns"]
+  b7["password_resets<br/>3 columns"]
+  b8["questions<br/>14 columns"]
+  b9["quiz_items<br/>7 columns"]
+  b10["quizzes<br/>8 columns"]
+  b11["sections<br/>6 columns"]
+  b12["sessions<br/>3 columns"]
+  b13["sources<br/>15 columns"]
+  b14["stickies<br/>10 columns"]
+  b15["syllabus_topics<br/>9 columns"]
+  b16["syllabuses<br/>5 columns"]
+  b17["users<br/>6 columns"]
+  b0 --> b17
+  b1 --> b13
+  b2 --> b1
+  b3 -->|2| b2
+  b4 --> b17
+  b5 --> b4
+  b6 --> b17
+  b7 --> b17
+  b8 --> b1
+  b9 --> b8
+  b9 --> b10
+  b10 --> b17
+  b11 --> b13
+  b12 --> b17
+  b13 --> b0
+  b14 --> b13
+  b15 --> b16
+  b16 --> b13
+```
+
+<details>
+<summary>All connections as text</summary>
+
+| Table | Points to |
+| --- | --- |
+| `categories` | `users` |
+| `chunks` | `sources`, `users` |
+| `claims` | `chunks`, `sources`, `users` |
+| `comparisons` | `claims` (2), `users` |
+| `conversations` | `users` |
+| `exchanges` | `conversations` |
+| `old_arrangements` | `users` |
+| `password_resets` | `users` |
+| `questions` | `chunks`, `sources`, `users` |
+| `quiz_items` | `questions`, `quizzes` |
+| `quizzes` | `users` |
+| `sections` | `sources` |
+| `sessions` | `users` |
+| `sources` | `categories`, `users` |
+| `stickies` | `sources` |
+| `syllabus_topics` | `sources`, `syllabuses` |
+| `syllabuses` | `sources`, `users` |
+
+</details>
+
+| Table | Columns | Points to | Made in |
+| --- | --- | --- | --- |
+| `users` | `id` uuid, `email` text, `password_hash` text, `created_at` timestamptz, `demo_until` timestamptz, `sample` text | Nothing | [`server/migrations/001_init.sql:1`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/001_init.sql#L1-L6) |
+| `sessions` | `token_hash` text, `user_id` uuid, `expires_at` timestamptz | `users` by `user_id` | [`server/migrations/001_init.sql:10`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/001_init.sql#L10-L14) |
+| `sources` | `id` uuid, `user_id` uuid, `type` text, `title` text, `body` text, `file_key` text, `file_size` integer, `status` text, `added_at` timestamptz, `last_opened_at` timestamptz, `problem` text, `attempts` integer, `revision` integer, `category_id` uuid, `quiz_topics` jsonb | `users` by `user_id`, `categories` by `category_id` | [`server/migrations/001_init.sql:16`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/001_init.sql#L16-L28) |
+| `chunks` | `id` uuid, `user_id` uuid, `source_id` uuid, `position` integer, `page` integer, `text` text, `embedding` vector(384), `search_text` tsvector, `claims_step` text, `quiz_next` integer | `users` by `user_id`, `sources` by `source_id` | [`server/migrations/002_search.sql:15`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/002_search.sql#L15-L24) |
+| `sections` | `id` uuid, `source_id` uuid, `revision` integer, `position` integer, `page` integer, `summary` text | `sources` by `source_id` | [`server/migrations/003_answers.sql:2`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/003_answers.sql#L2-L10) |
+| `conversations` | `id` uuid, `user_id` uuid, `title` text, `created_at` timestamptz | `users` by `user_id` | [`server/migrations/003_answers.sql:12`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/003_answers.sql#L12-L17) |
+| `exchanges` | `id` uuid, `conversation_id` uuid, `question` text, `answer` text, `found` boolean, `citations` jsonb, `created_at` timestamptz, `dismissed` boolean | `conversations` by `conversation_id` | [`server/migrations/003_answers.sql:20`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/003_answers.sql#L20-L28) |
+| `claims` | `id` uuid, `user_id` uuid, `source_id` uuid, `chunk_id` uuid, `quote` text, `context` text, `embedding` vector(384), `compared` boolean, `created_at` timestamptz | `users` by `user_id`, `sources` by `source_id`, `chunks` by `chunk_id` | [`server/migrations/004_compare.sql:2`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/004_compare.sql#L2-L12) |
+| `comparisons` | `id` uuid, `user_id` uuid, `claim_a` uuid, `claim_b` uuid, `relation` text, `hidden` boolean, `created_at` timestamptz | `users` by `user_id`, `claims` by `claim_a`, `claims` by `claim_b` | [`server/migrations/004_compare.sql:18`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/004_compare.sql#L18-L26) |
+| `categories` | `id` uuid, `user_id` uuid, `name` text | `users` by `user_id` | [`server/migrations/006_categories.sql:1`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/006_categories.sql#L1-L5) |
+| `old_arrangements` | `user_id` uuid, `saved` jsonb | `users` by `user_id` | [`server/migrations/006_categories.sql:13`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/006_categories.sql#L13-L16) |
+| `stickies` | `id` uuid, `source_id` uuid, `page` integer, `x` real, `y` real, `color` text, `body` text, `created_at` timestamptz, `embedding` vector(384), `search_text` tsvector | `sources` by `source_id` | [`server/migrations/007_stickies.sql:3`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/007_stickies.sql#L3-L12) |
+| `questions` | `id` uuid, `user_id` uuid, `source_id` uuid, `chunk_id` uuid, `question` text, `options` jsonb, `topic` text, `quote` text, `box` integer, `due_at` timestamptz, `removed` boolean, `created_at` timestamptz, `meaning` vector(384), `fact` uuid | `users` by `user_id`, `sources` by `source_id`, `chunks` by `chunk_id` | [`server/migrations/008_quizzes.sql:2`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/008_quizzes.sql#L2-L16) |
+| `quizzes` | `id` uuid, `user_id` uuid, `title` text, `mode` text, `created_at` timestamptz, `seconds` integer, `started_at` timestamptz, `finished_at` timestamptz | `users` by `user_id` | [`server/migrations/008_quizzes.sql:20`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/008_quizzes.sql#L20-L26) |
+| `quiz_items` | `quiz_id` uuid, `question_id` uuid, `position` integer, `choices` jsonb, `picked` integer, `correct` boolean, `answered_at` timestamptz | `quizzes` by `quiz_id`, `questions` by `question_id` | [`server/migrations/008_quizzes.sql:29`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/008_quizzes.sql#L29-L38) |
+| `syllabuses` | `id` uuid, `user_id` uuid, `source_id` uuid, `checked_at` timestamptz, `created_at` timestamptz | `users` by `user_id`, `sources` by `source_id` | [`server/migrations/009_syllabus.sql:2`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/009_syllabus.sql#L2-L8) |
+| `syllabus_topics` | `id` uuid, `syllabus_id` uuid, `position` integer, `unit` text, `name` text, `state` text, `source_id` uuid, `page` integer, `quote` text | `syllabuses` by `syllabus_id`, `sources` by `source_id` | [`server/migrations/009_syllabus.sql:11`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/009_syllabus.sql#L11-L22) |
+| `password_resets` | `token_hash` text, `user_id` uuid, `expires_at` timestamptz | `users` by `user_id` | [`server/migrations/012_accounts.sql:2`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/012_accounts.sql#L2-L6) |
+| `old_files` | `file_key` text | Nothing | [`server/migrations/012_accounts.sql:16`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/migrations/012_accounts.sql#L16) |
+
 ## Settings
 
 Names only. Their values are not part of this document.
@@ -232,4 +327,6 @@ Code from others that this project uses.
 
 This overview shows what can be read from the code without running it. It can't say why something was built this way.
 
-Every route and setting that was noticed could be followed.
+These parts could not be worked out:
+
+- The table "migrations" is made by code. Only tables in .sql files can be read. [`server/src/db.ts:72`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/db.ts#L72)

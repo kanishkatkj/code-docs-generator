@@ -1,10 +1,12 @@
-import type { CodeMap } from '../map/types.ts';
+import type { CodeMap, Table } from '../map/types.ts';
 
 export interface Box {
   name: string;
   detail: string;
   /** The file to open, when the box is one file. */
   file?: string;
+  /** The lines to open, when the box is something inside a file. */
+  lines?: [number, number];
 }
 
 /** An arrow goes from what uses something to what is used. */
@@ -24,6 +26,7 @@ export interface Diagram {
 
 const MAX_FOLDERS = 12;
 const MAX_FILES = 14;
+const MAX_TABLES = 20;
 
 const folderOf = (file: string) => file.slice(0, Math.max(0, file.lastIndexOf('/')));
 const filesText = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
@@ -70,6 +73,19 @@ export function fileDiagram(map: CodeMap): Diagram | undefined {
   return draw(boxes, pairs, new Map(chosen.map((f, i) => [f, i])));
 }
 
+/** The database tables, and which ones they point to. Tables without connections are left out, and with many tables only the most connected ones stay. */
+export function tableDiagram(tables: Table[]): Diagram | undefined {
+  const names = new Map(tables.map((t) => [t.name.toLowerCase(), t]));
+  const pairs = tables.flatMap((t) => t.references.flatMap((r): [string, string][] => {
+    const to = names.get(r.table.toLowerCase());
+    return to && to !== t ? [[t.name, to.name]] : [];
+  }));
+  const count = (t: Table) => pairs.filter((p) => p.includes(t.name)).length;
+  const chosen = tables.filter(count).sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name)).slice(0, MAX_TABLES).sort((a, b) => a.name.localeCompare(b.name));
+  const boxes = chosen.map((t) => ({ name: t.name, detail: `${t.columns.length} ${t.columns.length === 1 ? 'column' : 'columns'}`, file: t.file, lines: t.lines }));
+  return draw(boxes, pairs, new Map(chosen.map((t, i) => [t.name, i])));
+}
+
 function draw(boxes: Box[], pairs: [string, string][], boxOf: Map<string, number>): Diagram | undefined {
   const arrows = new Map<string, Arrow>();
   for (const [a, b] of pairs) {
@@ -82,7 +98,7 @@ function draw(boxes: Box[], pairs: [string, string][], boxOf: Map<string, number
   // Nothing to see without a connection.
   if (!arrows.size) return undefined;
   const all = [...arrows.values()].sort((a, b) => a.from - b.from || a.to - b.to);
-  if (all.length > boxes.length * 1.5) hideShortcuts(all);
+  if (all.length > boxes.length * 1.2) hideShortcuts(all);
   return { boxes, arrows: all };
 }
 

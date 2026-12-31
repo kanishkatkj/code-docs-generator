@@ -13,7 +13,7 @@ export function toMarkdown(doc: Document): string {
   const block = (b: Block): string => {
     if (b.kind === 'text') return inline(b.text);
     if (b.kind === 'list') return b.items.map((i) => `- ${inline(i)}`).join('\n');
-    if (b.kind === 'diagram') return `${mermaid(b.diagram, b.title)}\n\n<details>\n<summary>All connections as text</summary>\n\n${table(['From', 'Uses'], diagramRows(b.diagram).map((r) => r.map((t) => inline(t, true))))}\n\n</details>`;
+    if (b.kind === 'diagram') return `${mermaid(b.diagram, b.title)}\n\n<details>\n<summary>All connections as text</summary>\n\n${table(b.head, diagramRows(b.diagram).map((r) => r.map((t) => inline(t, true))))}\n\n</details>`;
     return table(b.head, b.rows.map((r) => r.map((c) => inline(c, true))));
   };
   return `${[`# ${plain(doc.title)}`, inline(doc.intro), ...doc.sections.flatMap((s) => [`## ${plain(s.title)}`, ...s.blocks.map(block)])].join('\n\n')}\n`;
@@ -21,7 +21,7 @@ export function toMarkdown(doc: Document): string {
 
 /** What a diagram shows, for people who can't see it. */
 export function diagramRows({ boxes, arrows }: Diagram): Text[][] {
-  const name = (i: number): Piece => (boxes[i].file ? { file: boxes[i].file } : { code: boxes[i].name });
+  const name = (i: number): Piece => (boxes[i].file && !boxes[i].lines ? { file: boxes[i].file! } : { code: boxes[i].name });
   return boxes.flatMap((_, i) => {
     const uses = arrows.filter((a) => a.from === i);
     return uses.length ? [[[name(i)], uses.flatMap((a, n) => [...(n ? [', '] : []), name(a.to), ...(a.count > 1 ? [` (${a.count})`] : [])])]] : [];

@@ -44,7 +44,7 @@ function BlockView({ block, open }: { block: Block; open: Open }) {
       <DiagramView diagram={block.diagram} title={block.title} open={open} />
       <details>
         <summary>All connections as text</summary>
-        <Table head={['From', 'Uses']} rows={diagramRows(block.diagram)} open={open} />
+        <Table head={block.head} rows={diagramRows(block.diagram)} open={open} />
       </details>
     </>
   );

@@ -1,6 +1,6 @@
 import { fileRows, plural, settingRows, sharedSteps } from '../map/lists.ts';
 import type { CodeMap, Guard } from '../map/types.ts';
-import { fileDiagram, folderDiagram, type Diagram } from './diagram.ts';
+import { fileDiagram, folderDiagram, tableDiagram, type Diagram } from './diagram.ts';
 
 /** A piece of a sentence: normal text, a name from the code, or a place in it that can be opened. */
 export type Piece = string | { code: string } | { file: string; lines?: [number, number] };
@@ -10,7 +10,7 @@ export type Block =
   | { kind: 'text'; text: Text }
   | { kind: 'list'; items: Text[] }
   | { kind: 'table'; head: string[]; rows: Text[][] }
-  | { kind: 'diagram'; diagram: Diagram; title: string };
+  | { kind: 'diagram'; diagram: Diagram; title: string; /** For the list below it. */ head: [string, string] };
 
 /** A document that can be shown on the page or turned into Markdown, with the same content in both. */
 export interface Document {
@@ -34,7 +34,7 @@ const text = (...pieces: Text): Block => ({ kind: 'text', text: pieces });
 
 /** An overview of a project, made only from the code map. There is no AI in it, and it says what it doesn't know. */
 export function overview({ name, repo, commit, map, skipped = [] }: Source): Document {
-  const sections = [atAGlance(map), connections(map), mostUsed(map), routes(map), settings(map), packages(map), missing(map, skipped)];
+  const sections = [atAGlance(map), connections(map), mostUsed(map), routes(map), tables(map), settings(map), packages(map), missing(map, skipped)];
   return {
     title: `${name}: overview`,
     ...(repo && commit && { source: { repo, commit } }),
@@ -50,26 +50,29 @@ function atAGlance(map: CodeMap) {
     ['Code files', `${map.files.length.toLocaleString('en')}${tests ? `, ${tests} of them tests` : ''}`],
     ['Lines of code', lines.toLocaleString('en')],
     ['Routes', String(map.routes.length)],
+    ...(map.tables?.length ? [['Database tables', String(map.tables.length)]] : []),
     ['Settings', String(settingRows(map).length)],
     ['Packages', String(packageNames(map).length)],
   ].map((row) => row.map((cell) => [cell]));
   return { title: 'At a glance', blocks: [{ kind: 'table', head: ['What', 'How many'], rows } as Block] };
 }
 
+/** Says how many arrows a diagram doesn't show. */
+const shortcuts = (d: Diagram) => {
+  const hidden = d.arrows.filter((a) => a.hidden).length;
+  return hidden ? ` To keep it readable, ${plural(hidden, 'arrow is', 'arrows are')} left out where other arrows already lead the same way. The list below has all of them.` : '';
+};
+
 function connections(map: CodeMap) {
   const blocks: Block[] = [];
-  const shortcuts = (d: Diagram) => {
-    const hidden = d.arrows.filter((a) => a.hidden).length;
-    return hidden ? ` To keep it readable, ${plural(hidden, 'arrow is', 'arrows are')} left out where other arrows already lead the same way. The list below has all of them.` : '';
-  };
   const folders = folderDiagram(map);
   if (folders) blocks.push(
     text(`Each arrow goes from a folder to one that it uses, with the number of connections between their files if there is more than one. Tests and connections that only share types are left out.${shortcuts(folders)}`),
-    { kind: 'diagram', diagram: folders, title: 'How the folders use each other' });
+    { kind: 'diagram', diagram: folders, title: 'How the folders use each other', head: ['Folder', 'Uses'] });
   const files = fileDiagram(map);
   if (files) blocks.push(
     text(`These are the ${files.boxes.length} files with the most connections. Each arrow goes from a file to one that it uses. Tests and connections that only share types are left out.${shortcuts(files)}`),
-    { kind: 'diagram', diagram: files, title: 'How the most connected files use each other' });
+    { kind: 'diagram', diagram: files, title: 'How the most connected files use each other', head: ['File', 'Uses'] });
   return blocks.length ? { title: 'How it fits together', blocks } : undefined;
 }
 
@@ -102,6 +105,23 @@ function routes(map: CodeMap) {
 }
 
 const guards = (list: Guard[]): Text => list.flatMap((g, i) => [...(i ? [', '] : []), { code: g.name }, ...(g.conditional ? [' (sometimes)'] : [])]);
+
+function tables({ tables = [] }: CodeMap) {
+  if (!tables.length) return undefined;
+  const known = new Set(tables.map((t) => t.name.toLowerCase()));
+  const diagram = tableDiagram(tables);
+  const blocks: Block[] = [text('Read from the SQL files in order, so later changes are included.')];
+  if (diagram) blocks.push(
+    text(`${diagram.boxes.length < tables.length ? `These are ${diagram.boxes.length} of the ${tables.length} tables, the ones with the most connections. ` : ''}Each arrow goes from a table to one that it points to, like an order to its customer. A number means that it does so more than once.${shortcuts(diagram)}`),
+    { kind: 'diagram', diagram, title: 'How the database tables are connected', head: ['Table', 'Points to'] });
+  blocks.push({ kind: 'table', head: ['Table', 'Columns', 'Points to', 'Made in'], rows: tables.map((t) => [
+    [{ code: t.name }],
+    t.columns.length ? t.columns.flatMap((c, i) => [...(i ? [', '] : []), { code: c.name }, ...(c.type ? [` ${c.type}`] : [])]) : ['Unknown'],
+    t.references.length ? t.references.flatMap((r, i) => [...(i ? [', '] : []), { code: r.table }, ' by ', { code: r.columns.join(', ') }, ...(known.has(r.table.toLowerCase()) ? [] : [' (not in the SQL files)'])]) : ['Nothing'],
+    [{ file: t.file, lines: t.lines }],
+  ]) });
+  return { title: 'Database', blocks };
+}
 
 function settings(map: CodeMap) {
   const rows = settingRows(map);

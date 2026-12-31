@@ -81,7 +81,7 @@ test("names from someone's code can't become links, HTML, table cells or diagram
     title: `${evil} @someone`, intro: [evil], source: { repo: 'me/x', commit: 'abc' },
     sections: [{ title: 'S', blocks: [
       { kind: 'table', head: ['A'], rows: [[[{ code: evil }, evil, { file: 'src/(a) [id]|#?.ts', lines: [1, 2] }]]] },
-      { kind: 'diagram', title: 'D', diagram: { boxes: [{ name: evil, detail: 'x' }, { name: 'end', detail: '%% y' }], arrows: [{ from: 0, to: 1, count: 1 }] } },
+      { kind: 'diagram', title: 'D', head: ['A', 'B'], diagram: { boxes: [{ name: evil, detail: 'x' }, { name: 'end', detail: '%% y' }], arrows: [{ from: 0, to: 1, count: 1 }] } },
     ] }],
   };
   const md = toMarkdown(doc);
