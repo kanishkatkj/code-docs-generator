@@ -10,7 +10,12 @@ export type Answer = (url: string, signal: AbortSignal) => Response | Promise<Re
 export const db = await openDb();
 await migrate(db);
 // Left open, it keeps the test process waiting for 10 seconds.
-after(() => db.close());
+/** Things to stop before the database closes. */
+export const running: { stop(): Promise<void> }[] = [];
+after(async () => {
+  for (const r of running) await r.stop();
+  await db.close();
+});
 let lastId = 1000;
 
 /** Starts the real app with a stand-in for GitHub. `answer` handles downloads. */

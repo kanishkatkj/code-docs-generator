@@ -6,7 +6,7 @@ When someone leaves a project, or a new person joins, most of what they need to 
 
 The rule I'm building it around: it should never say something about the code that it can't point to.
 
-**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. It doesn't write documents yet, that's what I'm working on next.
+**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. It doesn't write documents yet. The part that will check what an AI says about the code is built, but no AI is connected to it so far.
 
 ![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
 
@@ -46,6 +46,21 @@ The first column is the honest one, since the fixes were made for these same app
 The missing routes at least came with a warning. The worst mistake didn't: in one app, a limit on login attempts was left out for 8 routes, and nothing showed that something was wrong. That's fixed now and has its own test.
 
 On my knowledge assistant, the map has the same 56 routes as the running app.
+
+## Checking what an AI says
+
+An AI will describe each file and list facts about it. Every fact needs a quote from the code, and has to pass two checks:
+
+1. The quote must be in the file, character for character. Normal code does this check, so a made-up quote can't get through. Quotes that are only a comment don't count, because comments can be wrong.
+2. A second AI call sees only the statement and the quote, and decides if the quote really proves it.
+
+Facts that fail are kept apart with the reason, so I can measure how often it happens.
+
+I tried the first check on the code of my knowledge assistant, with quotes I had a script make up. Of 13,782 quotes with a small change, like one wrong letter, it let none through. Of 3,463 real ones it accepted 3,194, all with the right lines. The rest were only comments, or text that appears in several places.
+
+That says nothing yet about the second check. A true quote can still come with a wrong statement, and how often that gets through depends on the AI. So far I've only tested with a stand-in that gives fixed answers.
+
+Files are read in the background by a queue in the database. I stopped the server by force in the middle of 5 files. After a restart, all 5 were finished within 40 seconds, and nothing was saved twice.
 
 ## Opening code from strangers
 
@@ -87,11 +102,12 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 - Projects can have up to 500 code files and 2 MB of code.
 - Pages that come from a package, like a ready-made dashboard, aren't in the list of routes.
 - Private repos only work as a ZIP.
+- No AI is connected yet, so the web page doesn't show summaries or facts.
 - It isn't online yet.
 
 ## What's next
 
-1. Summaries of each file, made by an AI, where each statement has to quote the code that proves it. A quote that isn't in the code gets thrown away.
+1. Connecting a real AI, and checking by hand how many of its statements are true.
 2. The documents themselves, with tables and diagrams made from the map instead of by the AI.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
@@ -107,6 +123,9 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/secrets.ts`: hiding passwords and keys
 - `server/src/auth.ts`: signing in with GitHub
 - `server/src/projects.ts`: saving, listing and deleting projects
+- `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it
+- `server/src/reader.ts`: reading a file with an AI and checking its facts
+- `server/src/jobs.ts`: the background queue
 - `server/src/db.ts`, `server/migrations`: the database and its tables
 - `web/src`: the React app
 - `server/test`, `web/test`: the tests

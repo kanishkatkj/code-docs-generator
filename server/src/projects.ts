@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import type { Db, Queries } from './db.ts';
 import { downloadRepo, parseLink } from './github.ts';
+import type { Jobs } from './jobs.ts';
 import type { CodeMap } from './map/index.ts';
 import type { Mapped } from './map-worker.ts';
 import { readZip, type Skipped } from './read-zip.ts';
@@ -41,6 +42,19 @@ interface Options {
   addLimit: number;
   /** Seconds allowed for mapping one project. */
   mapSeconds?: number;
+  /** Without it, files can't be read by the AI. */
+  jobs?: Pick<Jobs, 'readProject'>;
+}
+
+/** How many files the AI has read. */
+export interface Progress {
+  /** Off when no AI is set up. */
+  available: boolean;
+  new: number;
+  waiting: number;
+  done: number;
+  failed: number;
+  leftOut: number;
 }
 
 type New = Mapped & { userId: string; name: string; origin: ProjectInfo['origin']; repo?: string; commit?: string; skipped: Skipped[] };
@@ -48,7 +62,7 @@ type New = Mapped & { userId: string; name: string; origin: ProjectInfo['origin'
 const INFO = 'p.id, p.name, p.origin, p.repo, p.created_at AS "createdAt"';
 
 /** All routes here need `requireUser` before them. Every query asks for the person's own projects only. */
-export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds }: Options) {
+export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: Options) {
   const router = express.Router();
 
   let busy = 0;
@@ -120,6 +134,41 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds }: Options
        WHERE p.id = $1 AND p.user_id = $2 AND f.path = $3 ORDER BY s.created_at DESC LIMIT 1`, [req.params.id, res.locals.user.id, String(req.query.path ?? '').replaceAll('\0', '')]);
     if (!rows[0]) throw new UserError(404, 'File not found.');
     res.json(rows[0]);
+  });
+
+  const progress = async (userId: string, id: string): Promise<Progress> => {
+    const { rows } = await db.query<{ status: string; count: number }>(
+      `SELECT f.status, count(*)::int AS count FROM files f WHERE f.snapshot_id = (
+         SELECT s.id FROM snapshots s JOIN projects p ON p.id = s.project_id WHERE p.id = $1 AND p.user_id = $2 ORDER BY s.created_at DESC LIMIT 1
+       ) GROUP BY f.status`, [id, userId]);
+    if (!rows.length) throw new UserError(404, 'Project not found.');
+    const of = (status: string) => rows.find((r) => r.status === status)?.count ?? 0;
+    return { available: !!jobs, new: of('new'), waiting: of('waiting'), done: of('done'), failed: of('failed'), leftOut: of('left out') };
+  };
+
+  router.get('/:id/progress', async (req, res) => {
+    res.json(await progress(res.locals.user.id, req.params.id));
+  });
+
+  /** Starts reading the files with the AI. A step of its own, because it sends code to the AI and can cost money. */
+  router.post('/:id/read', async (req, res) => {
+    await progress(res.locals.user.id, req.params.id); // Stops here if the project isn't theirs.
+    if (!jobs) throw new UserError(503, "Reading files with AI isn't set up on this server.");
+    await jobs.readProject(req.params.id);
+    res.status(202).json(await progress(res.locals.user.id, req.params.id));
+  });
+
+  /** What is known about each file that was read, with the lines that prove it. */
+  router.get('/:id/facts', async (req, res) => {
+    const { rows } = await db.query(
+      `SELECT f.path AS file, f.summary, f.tags, coalesce((
+         SELECT json_agg(json_build_object('id', a.id, 'statement', a.statement, 'lines', json_build_array(e.line_start, e.line_end), 'quote', e.quote) ORDER BY e.line_start, a.id)
+         FROM evidence e JOIN facts a ON a.id = e.fact_id WHERE e.file_id = f.id), '[]') AS facts
+       FROM files f WHERE f.status = 'done' AND f.snapshot_id = (
+         SELECT s.id FROM snapshots s JOIN projects p ON p.id = s.project_id WHERE p.id = $1 AND p.user_id = $2 ORDER BY s.created_at DESC LIMIT 1
+       ) ORDER BY f.path`, [req.params.id, res.locals.user.id]);
+    if (!rows.length) await progress(res.locals.user.id, req.params.id);
+    res.json(rows);
   });
 
   /** Deletes the project with all of its code. */

@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import pg from 'pg';
+import { fromPglite, type ConstructorOptions } from 'pg-boss';
 
 /** The small part of a database client the app needs. Both drivers below fit it. */
 export interface Queries {
@@ -13,6 +14,8 @@ export interface Db extends Queries {
   /** Runs several statements at once. Never pass user input here. */
   exec(sql: string): Promise<unknown>;
   close(): Promise<void>;
+  /** How the job queue connects to the same database. */
+  forJobs: Pick<ConstructorOptions, 'connectionString' | 'db' | 'backend'>;
 }
 
 /** Hosted Postgres when a URL is given, otherwise an embedded one in `dir` (or in memory). */
@@ -43,6 +46,7 @@ export async function openDb(url?: string, dir?: string): Promise<Db> {
       },
       exec: (sql) => pool.query(sql),
       close: () => pool.end(),
+      forJobs: { connectionString: url },
     };
   }
   if (dir) await mkdir(dir, { recursive: true });
@@ -61,6 +65,7 @@ export async function openDb(url?: string, dir?: string): Promise<Db> {
       ),
     exec: (sql) => lite.exec(sql),
     close: () => lite.close(),
+    forJobs: { db: fromPglite(lite), backend: 'pglite' },
   };
 }
 
