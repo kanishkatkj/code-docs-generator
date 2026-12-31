@@ -5,6 +5,7 @@
   "workspaces": ["server"],
   "engines": { "node": ">=24" },
   "scripts": {
+    "start": "npm start -w server",
     "map": "npm run -s map -w server --",
     "test": "npm test -w server",
     "typecheck": "tsc -p server"
