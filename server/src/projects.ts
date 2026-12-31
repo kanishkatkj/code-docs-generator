@@ -1,0 +1,153 @@
+import { createHash } from 'node:crypto';
+import express, { type RequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import multer, { MulterError } from 'multer';
+import type { Db, Queries } from './db.ts';
+import { downloadRepo, parseLink } from './github.ts';
+import type { CodeMap } from './map/index.ts';
+import type { Mapped } from './map-worker.ts';
+import { readZip, type Skipped } from './read-zip.ts';
+import { runMap } from './run-map.ts';
+import type { Hidden } from './secrets.ts';
+import { UserError } from './user-error.ts';
+
+export const MAX_ZIP_MB = 50;
+const MAX_PROJECTS = 20;
+
+/** A project in a list. */
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  origin: 'github' | 'zip';
+  repo: string | null;
+  createdAt: string;
+}
+
+export interface Project extends ProjectInfo {
+  /** The exact version that was read. */
+  commit: string | null;
+  skipped: Skipped[];
+  /** Where keys and passwords were replaced by stars. */
+  hidden: Hidden[];
+  map: CodeMap;
+}
+
+interface Options {
+  db: Db;
+  get: typeof fetch;
+  /** Projects read at the same time. More are asked to wait. */
+  atOnce: number;
+  /** Projects one person can add per hour. */
+  addLimit: number;
+  /** Seconds allowed for mapping one project. */
+  mapSeconds?: number;
+}
+
+type New = Mapped & { userId: string; name: string; origin: ProjectInfo['origin']; repo?: string; commit?: string; skipped: Skipped[] };
+
+const INFO = 'p.id, p.name, p.origin, p.repo, p.created_at AS "createdAt"';
+
+/** All routes here need `requireUser` before them. Every query asks for the person's own projects only. */
+export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds }: Options) {
+  const router = express.Router();
+
+  let busy = 0;
+  /** Each project can take a lot of memory, so only a few are read at once. The work stops when the person leaves. */
+  const takeTurn: RequestHandler = (_req, res, next) => {
+    if (busy >= atOnce) throw new UserError(503, 'Other projects are being read right now. Try again in a minute.');
+    busy++;
+    const left = new AbortController();
+    res.locals.signal = left.signal;
+    res.once('close', () => {
+      busy--;
+      left.abort();
+    });
+    next();
+  };
+  const limiter = rateLimit({
+    windowMs: 60 * 60_000, limit: addLimit, standardHeaders: 'draft-8', legacyHeaders: false, keyGenerator: (_req, res) => res.locals.user.id,
+    message: { error: 'You added a lot of projects. Try again in an hour.' },
+  });
+  // Checked before the download as well as when saving, so nobody waits for nothing.
+  const hasRoom: RequestHandler = async (_req, res, next) => {
+    await checkRoom(db, res.locals.user.id);
+    next();
+  };
+  const receive = multer({ limits: { fileSize: MAX_ZIP_MB * 1024 * 1024, files: 1, fields: 0 } }).single('file');
+  const upload: RequestHandler = (req, res, next) => receive(req, res, (err) => {
+    next(err && !(err instanceof MulterError) ? new UserError(400, 'The upload was cut off. Try again.') : err);
+  });
+
+  router.post('/github', limiter, hasRoom, takeTurn, async (req, res) => {
+    if (typeof req.body?.link !== 'string') throw new UserError(400, 'Paste a GitHub link.');
+    const { signal, user } = res.locals;
+    const { owner, name, ref } = parseLink(req.body.link);
+    const { files, skipped, comment } = await readZip(await downloadRepo({ owner, name, ref }, get, signal));
+    const mapped = await runMap(files, signal, mapSeconds);
+    const id = await save(db, { ...mapped, userId: user.id, name, origin: 'github', repo: `${owner}/${name}`, commit: comment, skipped });
+    res.status(201).json(await find(db, user.id, id));
+  });
+
+  router.post('/zip', limiter, hasRoom, takeTurn, upload, async (req, res) => {
+    if (!req.file) throw new UserError(400, 'Upload one ZIP file.');
+    const { signal, user } = res.locals;
+    const { folder, files, skipped } = await readZip(req.file.buffer);
+    const mapped = await runMap(files, signal, mapSeconds);
+    const name = (folder ?? req.file.originalname.replace(/\.zip$/i, '')).replaceAll('\0', '').slice(0, 200) || 'Project';
+    const id = await save(db, { ...mapped, userId: user.id, name, origin: 'zip', skipped });
+    res.status(201).json(await find(db, user.id, id));
+  });
+
+  router.get('/', async (_req, res) => {
+    const { rows } = await db.query<ProjectInfo>(`SELECT ${INFO} FROM projects p WHERE p.user_id = $1 ORDER BY p.created_at DESC`, [res.locals.user.id]);
+    res.json(rows);
+  });
+
+  router.param('id', (_req, _res, next, id: string) => {
+    next(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? undefined : new UserError(404, 'Project not found.'));
+  });
+
+  router.get('/:id', async (req, res) => {
+    const project = await find(db, res.locals.user.id, req.params.id);
+    if (!project) throw new UserError(404, 'Project not found.');
+    res.json(project);
+  });
+
+  /** Deletes the project with all of its code. */
+  router.delete('/:id', async (req, res) => {
+    const { rows } = await db.query('DELETE FROM projects WHERE id = $1 AND user_id = $2 RETURNING id', [req.params.id, res.locals.user.id]);
+    if (!rows.length) throw new UserError(404, 'Project not found.');
+    res.status(204).end();
+  });
+
+  return router;
+}
+
+async function checkRoom(db: Queries, userId: string): Promise<void> {
+  const { rows } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM projects WHERE user_id = $1', [userId]);
+  if (rows[0].count >= MAX_PROJECTS) throw new UserError(409, `You have ${MAX_PROJECTS} projects, which is the limit. Delete one first.`);
+}
+
+function save(db: Db, p: New): Promise<string> {
+  return db.transaction(async (tx) => {
+    // Locks the person's row, so two uploads at the same moment can't both take the last place.
+    await tx.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [p.userId]);
+    await checkRoom(tx, p.userId);
+    const { rows: [project] } = await tx.query<{ id: string }>('INSERT INTO projects (user_id, name, origin, repo) VALUES ($1, $2, $3, $4) RETURNING id', [p.userId, p.name, p.origin, p.repo ?? null]);
+    const { rows: [snapshot] } = await tx.query<{ id: string }>(
+      'INSERT INTO snapshots (project_id, commit_sha, map, skipped, hidden) VALUES ($1, $2, $3::text::json, $4::text::json, $5::text::json) RETURNING id',
+      [project.id, p.commit || null, JSON.stringify(p.map), JSON.stringify(p.skipped), JSON.stringify(p.hidden)]);
+    const contents = [...p.files.values()];
+    await tx.query('INSERT INTO files (snapshot_id, path, content_hash, content) SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[])',
+      [snapshot.id, [...p.files.keys()], contents.map((c) => createHash('sha256').update(c).digest('hex')), contents]);
+    return project.id;
+  });
+}
+
+/** A project with its newest version. */
+async function find(db: Db, userId: string, id: string): Promise<Project | undefined> {
+  const { rows } = await db.query<Project>(
+    `SELECT ${INFO}, s.commit_sha AS "commit", s.skipped, s.hidden, s.map FROM projects p JOIN snapshots s ON s.project_id = p.id
+     WHERE p.id = $1 AND p.user_id = $2 ORDER BY s.created_at DESC LIMIT 1`, [id, userId]);
+  return rows[0];
+}

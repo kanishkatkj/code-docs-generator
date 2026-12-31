@@ -1,39 +1,17 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { createApp } from '../src/app.ts';
 import { parseLink } from '../src/github.ts';
+import { startServer, type Answer } from './server.ts';
 
 const APP = `import express from 'express'; const app = express(); app.get('/hello', (req, res) => res.send(process.env.NAME)); app.listen(3000);`;
 const project = Buffer.concat([zipSync({ 'shop-abc/package.json': strToU8('{}'), 'shop-abc/app.js': strToU8(APP) }), Buffer.from('abc123')]);
 project.writeUInt16LE(6, project.length - 8); // GitHub writes the commit at the end, as the ZIP's comment.
 const slow = `const f = ${'('.repeat(400)}1${')'.repeat(400)};`;
 
-type Answer = (url: string, signal: AbortSignal) => Response | Promise<Response>;
-
-async function start(t: TestContext, answer: Answer = () => new Response(null, { status: 404 }), options = {}) {
-  const asked: string[] = [];
-  const get = (async (url: string, init: RequestInit) => {
-    asked.push(url);
-    return answer(url, init.signal!);
-  }) as typeof fetch;
-  const server = createApp({ fetch: get, ...options }).listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const read = async (res: Response) => ({ status: res.status, body: await res.json() as any });
-  return {
-    asked,
-    link: async (link: unknown, signal?: AbortSignal) => read(await fetch(`${base}/projects/github`, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link }) })),
-    zip: async (file: Uint8Array<ArrayBuffer>, name = 'my shop.zip', field = 'file') => {
-      const form = new FormData();
-      form.append(field, new Blob([file]), name);
-      return read(await fetch(`${base}/projects/zip`, { method: 'POST', body: form }));
-    },
-    raw: async (path: string, init: RequestInit) => read(await fetch(base + path, init)),
-  };
+async function start(t: TestContext, answer?: Answer, options = {}) {
+  const server = await startServer(t, answer, options);
+  return { ...server, ...(await server.user()) };
 }
 const moved = (to: string) => new Response(null, { status: 302, headers: { location: to } });
 const hush = (t: TestContext) => t.mock.method(console, 'error', () => {});
@@ -52,7 +30,7 @@ test('links people might paste', () => {
 test('adds a project from a link', async (t) => {
   const app = await start(t, (url) => url.startsWith('https://github.com/') ? moved('https://codeload.github.com/me/shop/zip/abc123') : new Response(project));
   const { status, body } = await app.link('github.com/me/shop');
-  assert.equal(status, 200);
+  assert.equal(status, 201);
   assert.deepEqual(app.asked, ['https://github.com/me/shop/archive/HEAD.zip', 'https://codeload.github.com/me/shop/zip/abc123']);
   assert.deepEqual([body.name, body.origin, body.repo, body.commit], ['shop', 'github', 'me/shop', 'abc123']);
   assert.deepEqual(body.map.routes.map((r: any) => `${r.method} ${r.path} ${r.file}`), ['GET /hello app.js']);
@@ -93,7 +71,7 @@ test('explains what went wrong with a link', async (t) => {
 test('adds a project from a ZIP', async (t) => {
   const app = await start(t);
   const { status, body } = await app.zip(project);
-  assert.equal(status, 200);
+  assert.equal(status, 201);
   assert.deepEqual([body.name, body.origin, body.map.routes.length], ['shop-abc', 'zip', 1]);
   assert.equal((await app.zip(zipSync({ 'app.js': strToU8(APP) }))).body.name, 'my shop');
 });
@@ -103,10 +81,10 @@ test('refuses uploads that make no sense', async (t) => {
   assert.equal((await app.zip(new Uint8Array([1, 2, 3]))).status, 400);
   assert.equal((await app.zip(project, 'a.zip', 'other')).status, 400);
   assert.equal((await app.zip(new Uint8Array(51 * 1024 * 1024))).status, 413);
-  assert.equal((await app.raw('/projects/zip', { method: 'POST' })).status, 400);
+  assert.equal((await app.raw('/api/projects/zip', { method: 'POST' })).status, 400);
   const cut = { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x' }, body: '--x\r\nContent-Disposition: form-data; name="file"; filename="a.zip"\r\n\r\nabc' };
-  assert.equal((await app.raw('/projects/zip', cut)).status, 400);
-  assert.equal((await app.raw('/projects/github', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' })).status, 400);
+  assert.equal((await app.raw('/api/projects/zip', cut)).status, 400);
+  assert.equal((await app.raw('/api/projects/github', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' })).status, 400);
   assert.equal((await app.raw('/nothing', {})).status, 404);
 });
 
@@ -119,7 +97,7 @@ test('code that takes too long or breaks the reader only fails its own request',
   const other = await start(t);
   const deep = await other.zip(zipSync({ 'a.js': strToU8(`x = ${'('.repeat(100_000)}1${')'.repeat(100_000)}`) }));
   assert.deepEqual([deep.status, deep.body.error], [422, 'This project could not be read.']);
-  assert.equal((await other.zip(project)).status, 200);
+  assert.equal((await other.zip(project)).status, 201);
 });
 
 test('reads a few projects at once, and stops when the person leaves', async (t) => {
@@ -137,5 +115,5 @@ test('reads a few projects at once, and stops when the person leaves', async (t)
   for (const p of people) p.abort();
   await Promise.all(waits);
   await until(() => stopped === 2);
-  assert.equal((await app.zip(project)).status, 200);
+  assert.equal((await app.zip(project)).status, 201);
 });

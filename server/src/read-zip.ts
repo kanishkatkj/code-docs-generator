@@ -39,6 +39,7 @@ export async function readZip(zip: Buffer): Promise<Unpacked> {
 async function unpack(archive: ZipFile): Promise<Unpacked> {
   const entries: Entry[] = [];
   for await (const entry of archive.eachEntry()) {
+    if (entry.fileName.includes('\0')) throw new Error('Unsafe name');
     if (!entry.fileName.endsWith('/') && !entry.fileName.startsWith('__MACOSX/')) entries.push(entry);
   }
   const folder = sharedFolder(entries.map((e) => e.fileName));
