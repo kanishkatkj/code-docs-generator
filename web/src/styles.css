@@ -141,3 +141,24 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
   .places { display: inline-grid; vertical-align: top; }
   .numbers :is(th, td) { padding-inline-end: 12px; }
 }
+
+.document { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.document section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.document-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 30px; }
+.document-head p { flex: 1 1 300px; color: var(--soft); }
+.document li { padding: 7px 0; border-top: 1px solid var(--rule); max-width: 80ch; }
+.document summary { cursor: pointer; color: var(--link); width: fit-content; }
+.document .place { white-space: normal; }
+.document table { width: auto; min-width: min(520px, 100%); }
+.diagram { background: var(--sheet); border-radius: 12px; padding: 18px; }
+.diagram svg { display: block; margin: 0 auto; }
+.diagram text { fill: var(--ink); font-size: 14px; text-anchor: middle; }
+.diagram .name { font: 650 15.5px 'Overpass Mono Variable', Consolas, monospace; }
+.diagram .box rect { fill: var(--ground); stroke: var(--link); stroke-width: 1.5; }
+.diagram .box[role] { cursor: pointer; }
+.diagram .box[role]:hover rect { stroke-width: 3; }
+.diagram .box:focus-visible { outline: none; }
+.diagram .box:focus-visible rect { stroke-width: 4; }
+.diagram .arrow { fill: none; stroke: var(--soft); stroke-width: 1.5; }
+.diagram marker path { fill: var(--soft); }
+.diagram .count rect { fill: var(--sheet); }

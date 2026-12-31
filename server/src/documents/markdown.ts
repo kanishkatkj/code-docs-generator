@@ -1,0 +1,60 @@
+import type { Diagram } from './diagram.ts';
+import type { Block, Document, Piece, Text } from './overview.ts';
+
+/**
+ * Turns a document into Markdown for GitHub. Names in it come from other people's code,
+ * so none of them may turn into a link, a picture or HTML.
+ */
+export function toMarkdown(doc: Document): string {
+  const inline = (text: Text, cell = false) => {
+    const all = text.map((p) => piece(p, doc.source)).join('');
+    return cell ? all.replaceAll('|', '\\|') : all;
+  };
+  const block = (b: Block): string => {
+    if (b.kind === 'text') return inline(b.text);
+    if (b.kind === 'list') return b.items.map((i) => `- ${inline(i)}`).join('\n');
+    if (b.kind === 'diagram') return `${mermaid(b.diagram, b.title)}\n\n<details>\n<summary>All connections as text</summary>\n\n${table(['From', 'Uses'], diagramRows(b.diagram).map((r) => r.map((t) => inline(t, true))))}\n\n</details>`;
+    return table(b.head, b.rows.map((r) => r.map((c) => inline(c, true))));
+  };
+  return `${[`# ${plain(doc.title)}`, inline(doc.intro), ...doc.sections.flatMap((s) => [`## ${plain(s.title)}`, ...s.blocks.map(block)])].join('\n\n')}\n`;
+}
+
+/** What a diagram shows, for people who can't see it. */
+export function diagramRows({ boxes, arrows }: Diagram): Text[][] {
+  const name = (i: number): Piece => (boxes[i].file ? { file: boxes[i].file } : { code: boxes[i].name });
+  return boxes.flatMap((_, i) => {
+    const uses = arrows.filter((a) => a.from === i);
+    return uses.length ? [[[name(i)], uses.flatMap((a, n) => [...(n ? [', '] : []), name(a.to), ...(a.count > 1 ? [` (${a.count})`] : [])])]] : [];
+  });
+}
+
+const table = (head: string[], rows: string[][]) => [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
+
+const oneLine = (s: string) => s.replace(/\s+/g, ' ');
+const plain = (s: string) => oneLine(s).replace(/[\\`*_[\]<>&~#@$]/g, (c) => (c === '@' ? '&#64;' : c === '&' ? '&amp;' : c === '<' ? '&lt;' : `\\${c}`));
+
+/** Code between enough backticks that the ones inside it don't end it. */
+function code(s: string): string {
+  const line = oneLine(s);
+  const fence = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((t) => t.length)) + 1);
+  const space = /^`|`$/.test(line) ? ' ' : '';
+  return `${fence}${space}${line}${space}${fence}`;
+}
+
+function piece(p: Piece, source: Document['source']): string {
+  if (typeof p === 'string') return plain(p);
+  if ('code' in p) return code(p.code);
+  const [from, to] = p.lines ?? [];
+  const label = code(from ? `${p.file}:${from}` : p.file);
+  if (!source) return label;
+  const path = p.file.split('/').map((s) => encodeURIComponent(s).replace(/[()'*!~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+  return `[${label}](https://github.com/${source.repo}/blob/${source.commit}/${path}${from ? `#L${from}${to! > from ? `-L${to}` : ''}` : ''})`;
+}
+
+/** GitHub draws this as a picture. Anything unusual in a name becomes a character code, so it can't end the label. */
+function mermaid({ boxes, arrows }: Diagram, title: string): string {
+  const label = (s: string) => oneLine(s).replace(/[^\p{L}\p{N} ./_-]/gu, (c) => `#${c.codePointAt(0)};`);
+  return ['```mermaid', 'flowchart TD', `  accTitle: ${title}`,
+    ...boxes.map((b, i) => `  b${i}["${label(b.name)}<br/>${label(b.detail)}"]`),
+    ...arrows.filter((a) => !a.hidden).map((a) => `  b${a.from} -->${a.count > 1 ? `|${a.count}|` : ''} b${a.to}`), '```'].join('\n');
+}

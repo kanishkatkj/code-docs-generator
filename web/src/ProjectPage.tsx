@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, messageOf, type CodeMap, type Project } from './api.ts';
+import { DocumentView } from './DocumentView.tsx';
 import { FilePanel } from './FilePanel.tsx';
 import { fileRows, matches, plural, settingRows, sharedSteps } from './view.ts';
 
@@ -38,10 +39,10 @@ function Explorer({ project }: { project: Project }) {
   const packages = Object.keys(map.packages).filter((p) => !p.startsWith('node:'));
   const missing = map.problems.length + project.skipped.length + project.hidden.length;
   const views = [
-    ['routes', 'Routes', map.routes.length], ['files', 'Files', map.files.length], ['settings', 'Settings', settings.length],
+    ['overview', 'Overview', undefined], ['routes', 'Routes', map.routes.length], ['files', 'Files', map.files.length], ['settings', 'Settings', settings.length],
     ['packages', 'Packages', packages.length], ['missing', "What's missing", missing],
   ] as const;
-  const view = views.find((v) => v[0] === params.get('view'))?.[0] ?? (map.routes.length ? 'routes' : 'files');
+  const view = views.find((v) => v[0] === params.get('view'))?.[0] ?? 'overview';
   const file = params.get('file') ?? undefined;
   const lines = /^(\d+)-(\d+)$/.exec(params.get('lines') ?? '')?.slice(1).map(Number) as Lines | undefined;
 
@@ -60,10 +61,11 @@ function Explorer({ project }: { project: Project }) {
         )}
         <nav className="tabs" aria-label="Parts of the map">
           {views.map(([key, title, count]) => (
-            <Link key={key} to={`?view=${key}`} aria-current={view === key ? 'page' : undefined} onClick={() => setSearch('')}>{title} <span>{count}</span></Link>
+            <Link key={key} to={`?view=${key}`} aria-current={view === key ? 'page' : undefined} onClick={() => setSearch('')}>{title}{count !== undefined && <> <span>{count}</span></>}</Link>
           ))}
         </nav>
-        {view !== 'missing' && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {view !== 'missing' && view !== 'overview' && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {view === 'overview' && <DocumentView project={project} open={open} />}
         {view === 'routes' && <Routes map={map} search={search} open={open} selected={file && lines && `${file}:${lines[0]}`} />}
         {view === 'files' && <Files map={map} search={search} open={open} selected={file} />}
         {view === 'settings' && (

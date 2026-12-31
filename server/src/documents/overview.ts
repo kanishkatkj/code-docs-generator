@@ -1,0 +1,138 @@
+import { fileRows, plural, settingRows, sharedSteps } from '../map/lists.ts';
+import type { CodeMap, Guard } from '../map/types.ts';
+import { fileDiagram, folderDiagram, type Diagram } from './diagram.ts';
+
+/** A piece of a sentence: normal text, a name from the code, or a place in it that can be opened. */
+export type Piece = string | { code: string } | { file: string; lines?: [number, number] };
+export type Text = Piece[];
+
+export type Block =
+  | { kind: 'text'; text: Text }
+  | { kind: 'list'; items: Text[] }
+  | { kind: 'table'; head: string[]; rows: Text[][] }
+  | { kind: 'diagram'; diagram: Diagram; title: string };
+
+/** A document that can be shown on the page or turned into Markdown, with the same content in both. */
+export interface Document {
+  title: string;
+  /** For links to the code on GitHub. */
+  source?: { repo: string; commit: string };
+  intro: Text;
+  sections: { title: string; blocks: Block[] }[];
+}
+
+export interface Source {
+  name: string;
+  repo?: string | null;
+  commit?: string | null;
+  map: CodeMap;
+  skipped?: { file: string; reason: string }[];
+}
+
+const MOST_USED = 10;
+const text = (...pieces: Text): Block => ({ kind: 'text', text: pieces });
+
+/** An overview of a project, made only from the code map. There is no AI in it, and it says what it doesn't know. */
+export function overview({ name, repo, commit, map, skipped = [] }: Source): Document {
+  const sections = [atAGlance(map), connections(map), mostUsed(map), routes(map), settings(map), packages(map), missing(map, skipped)];
+  return {
+    title: `${name}: overview`,
+    ...(repo && commit && { source: { repo, commit } }),
+    intro: ['Made from the code itself', ...(commit ? [', version ', { code: commit.slice(0, 7) }] : []), ', without AI.'],
+    sections: sections.filter((s) => s !== undefined),
+  };
+}
+
+function atAGlance(map: CodeMap) {
+  const tests = map.files.filter((f) => f.test).length;
+  const lines = map.files.reduce((sum, f) => sum + f.lines, 0);
+  const rows: Text[][] = [
+    ['Code files', `${map.files.length.toLocaleString('en')}${tests ? `, ${tests} of them tests` : ''}`],
+    ['Lines of code', lines.toLocaleString('en')],
+    ['Routes', String(map.routes.length)],
+    ['Settings', String(settingRows(map).length)],
+    ['Packages', String(packageNames(map).length)],
+  ].map((row) => row.map((cell) => [cell]));
+  return { title: 'At a glance', blocks: [{ kind: 'table', head: ['What', 'How many'], rows } as Block] };
+}
+
+function connections(map: CodeMap) {
+  const blocks: Block[] = [];
+  const shortcuts = (d: Diagram) => {
+    const hidden = d.arrows.filter((a) => a.hidden).length;
+    return hidden ? ` To keep it readable, ${plural(hidden, 'arrow is', 'arrows are')} left out where other arrows already lead the same way. The list below has all of them.` : '';
+  };
+  const folders = folderDiagram(map);
+  if (folders) blocks.push(
+    text(`Each arrow goes from a folder to one that it uses, with the number of connections between their files if there is more than one. Tests and connections that only share types are left out.${shortcuts(folders)}`),
+    { kind: 'diagram', diagram: folders, title: 'How the folders use each other' });
+  const files = fileDiagram(map);
+  if (files) blocks.push(
+    text(`These are the ${files.boxes.length} files with the most connections. Each arrow goes from a file to one that it uses. Tests and connections that only share types are left out.${shortcuts(files)}`),
+    { kind: 'diagram', diagram: files, title: 'How the most connected files use each other' });
+  return blocks.length ? { title: 'How it fits together', blocks } : undefined;
+}
+
+function mostUsed(map: CodeMap) {
+  const rows = fileRows(map).filter((f) => !f.test && f.usedBy > 0).slice(0, MOST_USED);
+  if (!rows.length) return undefined;
+  return {
+    title: 'Most used files',
+    blocks: [
+      text('Good places to start reading, because much of the other code depends on them.'),
+      { kind: 'table', head: ['File', 'Used by', 'Lines', 'What others can use from it'], rows: rows.map((f) => [
+        [{ file: f.file }], [plural(f.usedBy, 'file')], [f.lines.toLocaleString('en')],
+        some([...new Set(map.symbols.filter((s) => s.file === f.file && s.exported).map((s) => s.name))].map((code) => ({ code })), 5),
+      ]) } as Block,
+    ],
+  };
+}
+
+function routes(map: CodeMap) {
+  if (!map.routes.length) return { title: 'Routes', blocks: [text('No routes were found. Only Express routes can be read.')] };
+  const shared = sharedSteps(map.routes);
+  const blocks: Block[] = [];
+  if (shared) blocks.push(text('Every request first passes through ', ...guards(map.routes[0].guards.slice(0, shared)), '.'));
+  blocks.push({ kind: 'table', head: ['Method', 'Path', shared ? 'Then passes through' : 'Passes through first', 'Code'], rows: map.routes.map((r) => [
+    [r.method], [{ code: r.path }, ...(r.conditional ? [' (only sometimes)'] : [])],
+    r.guards.length > shared ? guards(r.guards.slice(shared)) : [shared ? 'Nothing else' : 'Nothing'],
+    [{ file: r.file, lines: r.lines }],
+  ]) });
+  return { title: 'Routes', blocks };
+}
+
+const guards = (list: Guard[]): Text => list.flatMap((g, i) => [...(i ? [', '] : []), { code: g.name }, ...(g.conditional ? [' (sometimes)'] : [])]);
+
+function settings(map: CodeMap) {
+  const rows = settingRows(map);
+  if (!rows.length) return { title: 'Settings', blocks: [text('No settings were found. They usually come from ', { code: 'process.env' }, '.')] };
+  return { title: 'Settings', blocks: [
+    text('Names only. Their values are not part of this document.'),
+    { kind: 'table', head: ['Setting', 'Read in'], rows: rows.map((s) => [[{ code: s.name }], some(s.places.map(({ file, lines }) => ({ file, lines })), 3)]) } as Block,
+  ] };
+}
+
+const packageNames = (map: CodeMap) => Object.keys(map.packages).filter((p) => !p.startsWith('node:')).sort();
+
+function packages(map: CodeMap) {
+  const names = packageNames(map);
+  if (!names.length) return undefined;
+  return { title: 'Packages', blocks: [
+    text('Code from others that this project uses.'),
+    { kind: 'table', head: ['Package', 'Used in'], rows: names.map((p) => [[{ code: p }], some(map.packages[p].map((file) => ({ file })), 3)]) } as Block,
+  ] };
+}
+
+function missing(map: CodeMap, skipped: { file: string; reason: string }[]) {
+  const blocks: Block[] = [text('This overview shows what can be read from the code without running it. It can\'t say why something was built this way.')];
+  if (map.problems.length) blocks.push(text('These parts could not be worked out:'), { kind: 'list', items: map.problems.map((p) => [p.message, ...(p.file ? [' ', { file: p.file, lines: p.lines }] : [])]) });
+  if (skipped.length) blocks.push(text('These files were not read:'), { kind: 'list', items: skipped.map((s) => [{ code: s.file }, `, ${s.reason}`]) });
+  if (!map.problems.length && !skipped.length) blocks.push(text('Every route and setting that was noticed could be followed.'));
+  return { title: "What's missing", blocks };
+}
+
+/** The first few, and how many more there are. */
+function some(pieces: Piece[], max: number): Text {
+  const text: Text = pieces.slice(0, max).flatMap((p, i) => (i ? [', ', p] : [p]));
+  return pieces.length > max ? [...text, ` and ${pieces.length - max} more`] : text;
+}

@@ -6,7 +6,9 @@ When someone leaves a project, or a new person joins, most of what they need to 
 
 The rule I'm building it around: it should never say something about the code that it can't point to.
 
-**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. It doesn't write documents yet. The part that will check what an AI says about the code is built, but no AI is connected to it so far.
+**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. From that map it makes its first document, a project overview with tables and diagrams. [Here's the one for my knowledge assistant](examples/knowledge-assistant.md).
+
+It doesn't explain code in words yet. The part that will check what an AI says about the code is built, but no AI is connected to it so far.
 
 ![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
 
@@ -14,11 +16,16 @@ Click an entry and you see the code, which files use that file, and which files 
 
 ![A file opened next to the list, with the lines of one route marked](screenshots/code.jpg)
 
+The overview shows how the most connected files use each other:
+
+![A diagram of 14 files, with arrows from each file to the ones it uses](screenshots/diagram.jpg)
+
 The project in the pictures is my [knowledge assistant](https://github.com/kanishkatkj/knowledge-assistant).
 
 ## What works now
 
 - Add a project from a public GitHub link or a ZIP file
+- Get an overview with tables of its routes, settings, packages and most used files, and two diagrams. You can download it as a Markdown file, and GitHub shows the diagrams as pictures
 - See its routes, and what a request passes through before it gets there, like a login check
 - See its settings, packages and files, with the most used files first
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
@@ -29,6 +36,12 @@ It reads JavaScript and TypeScript. Routes only work for Express. For other fram
 ## How it reads code
 
 It uses the TypeScript compiler to understand the files, but never runs them. To find routes, it follows the code in the order it would run: through functions, loops and files that pass the app along to each other. There's no AI in this part, so the same code always gives the same map.
+
+## The diagrams
+
+A drawing of every connection in a project is unreadable. So there are two small ones: how the folders use each other, and the 14 files with the most connections. When a diagram gets crowded, an arrow is only left out if other arrows already lead to the same place. The text above it says how many are missing, and a list below has all of them.
+
+I compared the file diagrams of this project and my knowledge assistant with a separate search for imports. All 40 connections were real, and none were missing.
 
 ## How good is the map?
 
@@ -86,6 +99,12 @@ The quickest way to try it is on a folder, without signing in:
 npm run map -- path/to/a/project
 ```
 
+To get the overview as a file:
+
+```
+npm run -s map -- path/to/a/project --overview > overview.md
+```
+
 For the web page, you need a GitHub App, because that's how people sign in. It's free:
 
 1. [Create one](https://github.com/settings/apps/new). For the homepage use `http://localhost:3001`, and for the callback URL `http://localhost:3001/api/auth/github/callback`.
@@ -108,7 +127,7 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 ## What's next
 
 1. Connecting a real AI, and checking by hand how many of its statements are true.
-2. The documents themselves, with tables and diagrams made from the map instead of by the AI.
+2. The other documents: a README, reports for different readers and a handover guide. Their tables and diagrams will come from the map too, not from the AI.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
 ## Built with
@@ -118,6 +137,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 ## Where things are
 
 - `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app
+- `server/src/documents`: the overview, its diagrams, and turning it into Markdown
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
 - `server/src/secrets.ts`: hiding passwords and keys
