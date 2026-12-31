@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { mapCode } from './map/index.ts';
 import { readFolder } from './read-folder.ts';
 
@@ -7,8 +8,9 @@ if (!folder) {
   console.error('Usage: npm run map -- <folder> [--json]');
   process.exit(1);
 }
+// npm runs this from the server folder, and INIT_CWD is where the person typed the command.
 const start = performance.now();
-const map = mapCode(await readFolder(folder));
+const map = mapCode(await readFolder(path.resolve(process.env.INIT_CWD ?? '', folder)));
 if (args.includes('--json')) {
   console.log(JSON.stringify(map, null, 1));
 } else {

@@ -1,0 +1,112 @@
+# Code docs generator
+
+[![Tests](https://github.com/kanishkatkj/code-docs-generator/actions/workflows/tests.yml/badge.svg)](https://github.com/kanishkatkj/code-docs-generator/actions/workflows/tests.yml)
+
+When someone leaves a project, or a new person joins, most of what they need to know is somewhere in the code and hard to find. I'm building this to turn a codebase into documents people can use: a README, an architecture overview, reports for different readers, and a handover guide.
+
+The rule I'm building it around: it should never say something about the code that it can't point to.
+
+**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. It doesn't write documents yet, that's what I'm working on next.
+
+![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
+
+Click an entry and you see the code, which files use that file, and which files it uses:
+
+![A file opened next to the list, with the lines of one route marked](screenshots/code.jpg)
+
+The project in the pictures is my [knowledge assistant](https://github.com/kanishkatkj/knowledge-assistant).
+
+## What works now
+
+- Add a project from a public GitHub link or a ZIP file
+- See its routes, and what a request passes through before it gets there, like a login check
+- See its settings, packages and files, with the most used files first
+- See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
+- Sign in with GitHub, and save and delete projects
+
+It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
+
+## How it reads code
+
+It uses the TypeScript compiler to understand the files, but never runs them. To find routes, it follows the code in the order it would run: through functions, loops and files that pass the app along to each other. There's no AI in this part, so the same code always gives the same map.
+
+## How good is the map?
+
+I tried it on three open-source Express apps it had never seen, and compared the result with their code:
+
+| | Routes found, first try | After fixes |
+|---|---|---|
+| [node-express-boilerplate](https://github.com/hagopj13/node-express-boilerplate) | 15 of 15 | 15 of 15 |
+| [node-express-realworld-example-app](https://github.com/gothinkster/node-express-realworld-example-app) | 20 of 20 | 20 of 20 |
+| [bulletproof-nodejs](https://github.com/santiq/bulletproof-nodejs) | 0 of 6 | 6 of 6 |
+| Together | **35 of 41** | 41 of 41 |
+
+The first column is the honest one, since the fixes were made for these same apps.
+
+The missing routes at least came with a warning. The worst mistake didn't: in one app, a limit on login attempts was left out for 8 routes, and nothing showed that something was wrong. That's fixed now and has its own test.
+
+On my knowledge assistant, the map has the same 56 routes as the running app.
+
+## Opening code from strangers
+
+A project can come from anyone, so:
+
+- ZIP files are read in memory and never written to disk. Paths that lead out of the folder are refused, and a small ZIP that unpacks to something huge is stopped, even if it lies about its size.
+- Each project is read in its own thread with a time limit. Code made to be slow or to crash the reader only fails its own request.
+- Links only ever lead to GitHub.
+- Files like `.env` are never opened. Passwords and keys inside other files are replaced by stars before anything is saved. This can miss some, so take real ones out first.
+- People only see their own projects.
+
+## Running it
+
+You'll need Node 24 or newer. There's no database to set up, since a small Postgres runs inside the app.
+
+```
+npm install
+```
+
+The quickest way to try it is on a folder, without signing in:
+
+```
+npm run map -- path/to/a/project
+```
+
+For the web page, you need a GitHub App, because that's how people sign in. It's free:
+
+1. [Create one](https://github.com/settings/apps/new). For the homepage use `http://localhost:3001`, and for the callback URL `http://localhost:3001/api/auth/github/callback`.
+2. Untick "Active" under Webhook, and leave the permissions as they are.
+3. Copy `.env.example` to `.env`, and fill in the client ID and a client secret from the app's page.
+4. Run `npm start` and open http://localhost:3001.
+
+What you add is saved in the `data` folder on your own computer.
+
+To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does both on every upload, and builds the web page too. The tests use a stand-in for GitHub, so they don't need the internet.
+
+## What doesn't work yet
+
+- Projects can have up to 500 code files and 2 MB of code.
+- Pages that come from a package, like a ready-made dashboard, aren't in the list of routes.
+- Private repos only work as a ZIP.
+- It isn't online yet.
+
+## What's next
+
+1. Summaries of each file, made by an AI, where each statement has to quote the code that proves it. A quote that isn't in the code gets thrown away.
+2. The documents themselves, with tables and diagrams made from the map instead of by the AI.
+3. After that, following a project as it changes, and noticing when a document stops being true.
+
+## Built with
+
+React and Vite on the front, Node and Express on the back, Postgres for data, TypeScript everywhere.
+
+## Where things are
+
+- `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app
+- `server/src/read-zip.ts`, `github.ts`: getting a project in safely
+- `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
+- `server/src/secrets.ts`: hiding passwords and keys
+- `server/src/auth.ts`: signing in with GitHub
+- `server/src/projects.ts`: saving, listing and deleting projects
+- `server/src/db.ts`, `server/migrations`: the database and its tables
+- `web/src`: the React app
+- `server/test`, `web/test`: the tests
