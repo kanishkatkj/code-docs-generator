@@ -1,5 +1,6 @@
 import { fileRows, plural, settingRows, sharedSteps } from '../map/lists.ts';
 import type { CodeMap, Guard } from '../map/types.ts';
+import { exampleRoute, followRequest } from './request.ts';
 import { fileDiagram, folderDiagram, tableDiagram, type Diagram } from './diagram.ts';
 
 /** A piece of a sentence: normal text, a name from the code, or a place in it that can be opened. */
@@ -34,7 +35,7 @@ const text = (...pieces: Text): Block => ({ kind: 'text', text: pieces });
 
 /** An overview of a project, made only from the code map. There is no AI in it, and it says what it doesn't know. */
 export function overview({ name, repo, commit, map, skipped = [] }: Source): Document {
-  const sections = [atAGlance(map), connections(map), mostUsed(map), routes(map), tables(map), settings(map), packages(map), missing(map, skipped)];
+  const sections = [atAGlance(map), connections(map), mostUsed(map), routes(map), oneRequest(map), tables(map), settings(map), packages(map), missing(map, skipped)];
   return {
     title: `${name}: overview`,
     ...(repo && commit && { source: { repo, commit } }),
@@ -102,6 +103,23 @@ function routes(map: CodeMap) {
     [{ file: r.file, lines: r.lines }],
   ]) });
   return { title: 'Routes', blocks };
+}
+
+/** The diagram of a request, with what someone needs to know to read it. */
+export function requestBlocks(map: CodeMap, route: CodeMap['routes'][number]): Block[] {
+  const request = followRequest(map, route);
+  if (!request) return [];
+  const { diagram, left } = request;
+  return [
+    text(`Solid arrows show the order. Dashed arrows go to what a step can use, which depends on the request. Packages are only shown when the request passes through them.${left ? ` ${plural(left, 'more function or table', 'more functions and tables')} did not fit.` : ''}${shortcuts(diagram)}`),
+    { kind: 'diagram', diagram, title: `What can happen during ${route.method} ${route.path}`, head: ['Step', 'Leads to'] },
+  ];
+}
+
+function oneRequest(map: CodeMap) {
+  const route = exampleRoute(map);
+  if (!route) return undefined;
+  return { title: 'One request, step by step', blocks: [text('An example of how the parts work together: ', { code: `${route.method} ${route.path}` }, '.'), ...requestBlocks(map, route)] };
 }
 
 const guards = (list: Guard[]): Text => list.flatMap((g, i) => [...(i ? [', '] : []), { code: g.name }, ...(g.conditional ? [' (sometimes)'] : [])]);

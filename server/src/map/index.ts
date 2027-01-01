@@ -3,6 +3,7 @@ import { Project } from './project.ts';
 import { findRoutes } from './routes.ts';
 import { findSettings } from './settings.ts';
 import { findCalls, findLinks, findSymbols } from './structure.ts';
+import { stepFinder } from './steps.ts';
 import { findTables } from './tables.ts';
 import type { CodeMap, Problem } from './types.ts';
 
@@ -18,9 +19,10 @@ const OTHER_FRAMEWORKS: Record<string, string> = {
 export function mapCode(files: Map<string, string>): CodeMap {
   const project = new Project(files);
   const { links, packages } = findLinks(project);
-  const { routes, problems } = findRoutes(project);
-  const { settings, problems: unclear } = findSettings(project);
   const { tables, problems: unread } = findTables(files, project, packages);
+  const { steps, follow } = stepFinder(project, tables);
+  const { routes, problems } = findRoutes(project, follow);
+  const { settings, problems: unclear } = findSettings(project);
   return {
     files: project.sources.map((s) => ({ file: project.name(s), lines: s.text.replace(/\n$/, '').split('\n').length, test: project.isTest(s) })),
     symbols: findSymbols(project),
@@ -30,6 +32,7 @@ export function mapCode(files: Map<string, string>): CodeMap {
     settings,
     routes,
     tables,
+    steps,
     problems: [...syntaxProblems(project), ...frameworkProblems(packages), ...problems, ...unclear, ...unread],
   };
 }

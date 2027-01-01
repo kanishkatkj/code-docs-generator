@@ -17,6 +17,8 @@ export interface Arrow {
   count: number;
   /** Left out of the picture, because other arrows already lead from its start to its end. */
   hidden?: boolean;
+  /** The next step, instead of something that is used. */
+  next?: boolean;
 }
 
 export interface Diagram {
@@ -103,7 +105,7 @@ function draw(boxes: Box[], pairs: [string, string][], boxOf: Map<string, number
 }
 
 /** Hides an arrow when the others still lead from its start to its end, the weakest first. */
-function hideShortcuts(arrows: Arrow[]): void {
+export function hideShortcuts(arrows: Arrow[]): void {
   const left = new Set(arrows);
   for (const arrow of [...arrows].sort((a, b) => a.count - b.count)) {
     left.delete(arrow);

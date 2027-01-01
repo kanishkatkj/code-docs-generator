@@ -1,17 +1,25 @@
-import { useId, useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Diagram } from '../../server/src/documents/diagram.ts';
 import { HEIGHT, place } from './layout.ts';
 import type { Open } from './ProjectPage.tsx';
 
 export function DiagramView({ diagram, title, open }: { diagram: Diagram; title: string; open: Open }) {
-  const { width, height, nodes, edges } = useMemo(() => place(diagram), [diagram]);
+  const { left, width, height, nodes, edges } = useMemo(() => place(diagram), [diagram]);
   const tip = useId();
+  // In a request, the order and what the steps use look different.
+  const ordered = diagram.arrows.some((a) => a.next);
+  // On a small screen, a request starts at its first step instead of at the left edge.
+  const view = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const { current } = view;
+    if (current && ordered) current.scrollLeft = ((nodes[0].x - left) / width) * current.scrollWidth - current.clientWidth / 2;
+  }, [nodes, left, width, ordered]);
   return (
-    <div className="scroll diagram" tabIndex={0} role="group" aria-label={title}>
-      <svg width={width} height={height} style={{ minWidth: width * 0.75 }} viewBox={`0 0 ${width} ${height}`}>
+    <div ref={view} className="scroll diagram" tabIndex={0} role="group" aria-label={title}>
+      <svg width={width} height={height} style={{ minWidth: width * 0.75 }} viewBox={`${left} 0 ${width} ${height}`}>
         <defs><marker id={tip} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" /></marker></defs>
         <g aria-hidden="true">
-          {edges.map((e) => <path key={`${e.from} ${e.to}`} className="arrow" d={e.path} markerEnd={`url(#${tip})`} />)}
+          {edges.map((e) => <path key={`${e.from} ${e.to}`} className={ordered && !e.next ? 'arrow uses' : 'arrow'} d={e.path} markerEnd={`url(#${tip})`} />)}
           {edges.map((e) => e.count > 1 && e.x !== undefined && e.y !== undefined && <g key={`${e.from} ${e.to}`} className="count"><rect x={e.x - 15} y={e.y - 11} width="30" height="21" rx="5" /><text x={e.x} y={e.y + 5}>{e.count}</text></g>)}
         </g>
         {nodes.map((n, i) => {

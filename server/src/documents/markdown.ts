@@ -24,7 +24,7 @@ export function diagramRows({ boxes, arrows }: Diagram): Text[][] {
   const name = (i: number): Piece => (boxes[i].file && !boxes[i].lines ? { file: boxes[i].file! } : { code: boxes[i].name });
   return boxes.flatMap((_, i) => {
     const uses = arrows.filter((a) => a.from === i);
-    return uses.length ? [[[name(i)], uses.flatMap((a, n) => [...(n ? [', '] : []), name(a.to), ...(a.count > 1 ? [` (${a.count})`] : [])])]] : [];
+    return uses.length ? [[[name(i)], uses.flatMap((a, n) => [...(n ? [', '] : []), ...(a.next ? ['then '] : []), name(a.to), ...(a.count > 1 ? [` (${a.count})`] : [])])]] : [];
   });
 }
 
@@ -56,5 +56,5 @@ function mermaid({ boxes, arrows }: Diagram, title: string): string {
   const label = (s: string) => oneLine(s).replace(/[^\p{L}\p{N} ./_-]/gu, (c) => `#${c.codePointAt(0)};`);
   return ['```mermaid', 'flowchart TD', `  accTitle: ${title}`,
     ...boxes.map((b, i) => `  b${i}["${label(b.name)}<br/>${label(b.detail)}"]`),
-    ...arrows.filter((a) => !a.hidden).map((a) => `  b${a.from} -->${a.count > 1 ? `|${a.count}|` : ''} b${a.to}`), '```'].join('\n');
+    ...arrows.filter((a) => !a.hidden).map((a) => `  b${a.from} ${arrows.some((o) => o.next) && !a.next ? '-.->' : '-->'}${a.count > 1 ? `|${a.count}|` : ''} b${a.to}`), '```'].join('\n');
 }

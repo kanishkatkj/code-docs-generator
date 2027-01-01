@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, messageOf, type CodeMap, type Project } from './api.ts';
-import { DocumentView } from './DocumentView.tsx';
+import { requestBlocks } from '../../server/src/documents/overview.ts';
+import { BlockView, DocumentView } from './DocumentView.tsx';
 import { FilePanel } from './FilePanel.tsx';
 import { fileRows, matches, plural, settingRows, sharedSteps } from './view.ts';
 
@@ -46,7 +47,11 @@ function Explorer({ project }: { project: Project }) {
   const file = params.get('file') ?? undefined;
   const lines = /^(\d+)-(\d+)$/.exec(params.get('lines') ?? '')?.slice(1).map(Number) as Lines | undefined;
 
-  const open: Open = (to, at) => setParams({ view, file: to, ...(at && { lines: at.join('-') }) });
+  const number = params.get('route') ?? '';
+  const route = view === 'routes' && /^\d+$/.test(number) ? map.routes[Number(number)] : undefined;
+  const here = { view, ...(route && { route: number }) };
+
+  const open: Open = (to, at) => setParams({ ...here, file: to, ...(at && { lines: at.join('-') }) });
 
   return (
     <main className={file ? 'project split' : 'project'}>
@@ -64,9 +69,10 @@ function Explorer({ project }: { project: Project }) {
             <Link key={key} to={`?view=${key}`} aria-current={view === key ? 'page' : undefined} onClick={() => setSearch('')}>{title}{count !== undefined && <> <span>{count}</span></>}</Link>
           ))}
         </nav>
-        {view !== 'missing' && view !== 'overview' && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {view !== 'missing' && view !== 'overview' && !route && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
         {view === 'overview' && <DocumentView project={project} open={open} />}
-        {view === 'routes' && <Routes map={map} search={search} open={open} selected={file && lines && `${file}:${lines[0]}`} />}
+        {route && <Request map={map} route={route} open={open} />}
+        {view === 'routes' && !route && <Routes map={map} search={search} open={open} selected={file && lines && `${file}:${lines[0]}`} />}
         {view === 'files' && <Files map={map} search={search} open={open} selected={file} />}
         {view === 'settings' && (
           <List empty="No settings were found. They usually come from process.env." search={search} head={['Setting', 'Read in']}
@@ -82,24 +88,42 @@ function Explorer({ project }: { project: Project }) {
         )}
         {view === 'missing' && <Missing project={project} open={open} />}
       </div>
-      {file && <FilePanel key={file} project={project} file={file} lines={lines} open={open} onClose={() => setParams({ view })} />}
+      {file && <FilePanel key={file} project={project} file={file} lines={lines} open={open} onClose={() => setParams(here)} />}
     </main>
   );
 }
 
+function Request({ map, route, open }: { map: CodeMap; route: CodeMap['routes'][number]; open: Open }) {
+  const blocks = useMemo(() => requestBlocks(map, route), [map, route]);
+  return (
+    <section className="document request">
+      <p><Link to="?view=routes">All routes</Link></p>
+      <h2><RouteName route={route} /></h2>
+      {blocks.length ? blocks.map((b, i) => <BlockView key={i} block={b} open={open} />) : <p>The function that answers this route could not be found in the code.</p>}
+    </section>
+  );
+}
+
+function RouteName({ route }: { route: CodeMap['routes'][number] }) {
+  return <span className="route"><b className={`method ${route.method.toLowerCase()}`}>{route.method}</b> <code>{route.path}</code>{route.conditional && <i> only sometimes</i>}</span>;
+}
+
 function Routes({ map, search, open, selected }: { map: CodeMap; search: string; open: Open; selected?: string }) {
   const shared = sharedSteps(map.routes);
+  // Maps from before this existed don't have it.
+  const steps = map.routes.some((r) => r.step !== undefined);
   const rows = map.routes.map((r, i) => ({ ...r, i })).filter((r) => matches(search, r.method, r.path, r.file, ...r.guards.map((g) => g.name)));
   return (
     <>
     {shared > 0 && <p className="shared">Every route first passes through <Guards guards={map.routes[0].guards.slice(0, shared)} />.</p>}
-    <List empty="No routes were found. Only Express routes can be read." search={search} head={['Route', shared ? 'Then passes through' : 'Passes through first', 'Code']}
+    <List empty="No routes were found. Only Express routes can be read." search={search} head={['Route', shared ? 'Then passes through' : 'Passes through first', 'Code', ...(steps ? ['Request'] : [])]}
       rows={rows.map((r) => ({
         key: String(r.i), selected: `${r.file}:${r.lines[0]}` === selected,
         cells: [
-          <span className="route"><b className={`method ${r.method.toLowerCase()}`}>{r.method}</b> <code>{r.path}</code>{r.conditional && <i> only sometimes</i>}</span>,
+          <RouteName route={r} />,
           r.guards.length > shared ? <Guards guards={r.guards.slice(shared)} /> : <span className="none">{shared ? 'Nothing else' : 'Nothing'}</span>,
           <Place file={r.file} lines={r.lines} open={open} />,
+          ...(steps ? [r.step === undefined ? <span className="none">Unknown</span> : <Link to={`?view=routes&route=${r.i}`} aria-label={`Steps of ${r.method} ${r.path}`}>See steps</Link>] : []),
         ],
       }))} />
     </>

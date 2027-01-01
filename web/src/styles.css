@@ -147,6 +147,8 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .document-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 30px; }
 .document-head p { flex: 1 1 300px; color: var(--soft); }
 .document li { padding: 7px 0; border-top: 1px solid var(--rule); max-width: 80ch; }
+.request { gap: 14px; }
+.request h2 .method { font-size: 15px; line-height: 1.6; vertical-align: middle; }
 .document summary { cursor: pointer; color: var(--link); width: fit-content; }
 .document .place { white-space: normal; }
 @media (min-width: 601px) {
@@ -164,5 +166,6 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .diagram .box:focus-visible { outline: none; }
 .diagram .box:focus-visible rect { stroke-width: 4; }
 .diagram .arrow { fill: none; stroke: var(--soft); stroke-width: 1.5; }
+.diagram .uses { stroke-dasharray: 5 5; }
 .diagram marker path { fill: var(--soft); }
 .diagram .count rect { fill: var(--sheet); }

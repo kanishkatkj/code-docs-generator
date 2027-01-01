@@ -35,7 +35,7 @@ export function DocumentView({ project, open }: { project: Project; open: Open }
   );
 }
 
-function BlockView({ block, open }: { block: Block; open: Open }) {
+export function BlockView({ block, open }: { block: Block; open: Open }) {
   if (block.kind === 'text') return <p><Pieces text={block.text} open={open} /></p>;
   if (block.kind === 'list') return <ul>{block.items.map((t, i) => <li key={i}><Pieces text={t} open={open} /></li>)}</ul>;
   if (block.kind === 'table') return <Table {...block} open={open} />;

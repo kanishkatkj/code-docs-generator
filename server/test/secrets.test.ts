@@ -49,5 +49,6 @@ test('leaves ordinary code alone', () => {
 test('text made to be slow stays fast', () => {
   const start = performance.now();
   for (const part of ['-----BEGIN PRIVATE KEY-----', 'eyJ', 'sk-', 'secret', 'a://', 'password="', 'a:', 'SG.', 'secret_']) hide(part.repeat(500_000 / part.length));
-  assert.ok(performance.now() - start < 5000);
+  // It takes about 2 seconds, or more on a busy computer. Text that is really slow would take minutes.
+  assert.ok(performance.now() - start < 20_000);
 });

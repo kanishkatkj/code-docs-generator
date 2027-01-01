@@ -40,6 +40,8 @@ export interface Guard {
   name: string;
   /** Only added in some cases, for example inside an `if`. */
   conditional: boolean;
+  /** Its function in `steps`. Missing for packages. */
+  step?: number;
 }
 
 export interface Route extends Place {
@@ -48,6 +50,22 @@ export interface Route extends Place {
   /** Everything a request passes before the handler, in order. */
   guards: Guard[];
   conditional: boolean;
+  /** The function that answers, in `steps`. */
+  step?: number;
+}
+
+export interface TableUse {
+  name: string;
+  changed: boolean;
+}
+
+/** A function that a request can reach. */
+export interface Step extends Place {
+  /** Empty for functions without a name. */
+  name: string;
+  /** Other steps it can use, in the order they appear. */
+  calls: number[];
+  tables: TableUse[];
 }
 
 export interface Column extends Place {
@@ -86,5 +104,7 @@ export interface CodeMap {
   routes: Route[];
   /** Missing in maps that were saved before tables could be read. */
   tables?: Table[];
+  /** Missing in older maps too. */
+  steps?: Step[];
   problems: Problem[];
 }

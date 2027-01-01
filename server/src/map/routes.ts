@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { askedFor, bare, functionBehind, walk, type Project } from './project.ts';
+import type { Follow } from './steps.ts';
 import { exportTarget } from './structure.ts';
 import type { Guard, Place, Problem, Route } from './types.ts';
 
@@ -26,8 +27,10 @@ interface Router {
   mounted: boolean;
 }
 type Event = Place & { conditional: boolean } & (
-  | { type: 'route'; method: string; paths: Path[]; guards: Guard[] }
+  | { type: 'route'; method: string; paths: Path[]; guards: Guard[]; step?: number }
   | { type: 'use'; paths: Path[]; items: (Guard | Router)[] }
+  /** A check for every route of this router with `:name` in its own path. */
+  | { type: 'param'; paths: Path[]; name: string; guard: Guard }
 );
 type Func = ts.FunctionLikeDeclaration;
 type Value =
@@ -58,7 +61,7 @@ const OTHER: Value = { kind: 'other' };
 const UNKNOWN: Value = { kind: 'unknown' };
 const isFunc = (n: ts.Node): n is Func => ts.isFunctionLike(n) && 'body' in n;
 
-export function findRoutes(project: Project): { routes: Route[]; problems: Problem[] } {
+export function findRoutes(project: Project, follow: Follow): { routes: Route[]; problems: Problem[] } {
   const problems: Problem[] = [];
   const routers: Router[] = [];
   const modules = new Map<ts.SourceFile, Module>();
@@ -529,6 +532,7 @@ export function findRoutes(project: Project): { routes: Route[]; problems: Probl
   function callRouter(router: Router, name: string, node: ts.CallExpression, args: Arg[]): Value | undefined {
     if (name === 'route' && args.length) return { kind: 'path', router, paths: pathsOf(args[0].value) };
     if (name === 'use') { addUse(router, node, args); return undefined; }
+    if (name === 'param' && args.length > 1) { addParam(router, node, args); return undefined; }
     // app.get('port') reads an app setting. A route also needs a handler.
     if (METHODS.has(name) && args.length > 1) { addRoute(router, name, pathsOf(args[0].value), node, args.slice(1)); return undefined; }
     return name === 'get' || !METHODS.has(name) ? OTHER : undefined;
@@ -541,10 +545,25 @@ export function findRoutes(project: Project): { routes: Route[]; problems: Probl
     return place;
   }
 
+  const stepOf = ({ node, value }: Arg) => follow(node, value.kind === 'function' ? value.node : undefined);
+  const guardOf = (arg: Arg, conditional: boolean): Guard => {
+    const step = stepOf(arg);
+    return { name: labelOf(arg.node), conditional, ...(step !== undefined && { step }) };
+  };
+
   function addRoute(router: Router, method: string, paths: Path[] | undefined, node: ts.CallExpression, handlers: Arg[]): void {
     if (!paths) return report('unclear-path', node, `The path of this ${method.toUpperCase()} route is worked out while the app runs.`);
-    const guards = flatten(handlers).slice(0, -1).map((h) => ({ name: labelOf(h.node), conditional: false }));
-    router.events.push({ type: 'route', method: method.toUpperCase(), paths, guards, conditional: conditions > 0, ...placeOf(node) });
+    const all = flatten(handlers);
+    const guards = all.slice(0, -1).map((h) => guardOf(h, false));
+    const last = all.at(-1);
+    router.events.push({ type: 'route', method: method.toUpperCase(), paths, guards, step: last && stepOf(last), conditional: conditions > 0, ...placeOf(node) });
+  }
+
+  function addParam(router: Router, node: ts.CallExpression, [names, handler]: Arg[]): void {
+    for (const { text: name } of pathsOf(names.value) ?? []) {
+      const guard = { ...guardOf(handler, conditions > 0), name: `check of :${name}` };
+      router.events.push({ type: 'param', paths: [{ text: '/', pattern: false }], name, guard, conditional: conditions > 0, ...placeOf(node) });
+    }
   }
 
   function addUse(router: Router, node: ts.CallExpression, args: Arg[]): void {
@@ -562,7 +581,7 @@ export function findRoutes(project: Project): { routes: Route[]; problems: Probl
       if (value.kind === 'unknown') report('unclear-mount', node, `Could not tell what "${labelOf(n)}" is. If it is a router, its routes are missing.`);
       // Four parameters make it an error handler, which normal requests skip.
       if (value.kind === 'function' && value.node.parameters.length === 4) continue;
-      items.push({ name: labelOf(n), conditional: conditions > 0 });
+      items.push(guardOf({ node: n, value }, conditions > 0));
     }
     router.events.push({ type: 'use', paths, items, conditional: conditions > 0, ...placeOf(node) });
   }
@@ -598,13 +617,17 @@ export function findRoutes(project: Project): { routes: Route[]; problems: Probl
   function collect(router: Router, base: string, before: Active, conditional: boolean, above: Router[]): void {
     if (above.includes(router)) return;
     const active = [...before];
+    // These also count for routes that come before them in the code.
+    const checks = router.events.filter((e) => e.type === 'param');
     for (const e of router.events) {
       for (const path of e.paths) {
         // A pattern may match anything under its router, so the router's own path stands in for it.
         const under = path.pattern ? base : join(base, path);
+        if (e.type === 'param') continue;
         if (e.type === 'route') {
-          const guards = [...active.filter((a) => covers(a.path, under)).map((a) => a.guard), ...e.guards];
-          const route: Route = { method: e.method, path: join(base, path), guards, conditional: conditional || e.conditional, file: e.file, lines: e.lines };
+          const own = checks.filter((c) => !path.pattern && new RegExp(`:${c.name}(?![\\w$])`).test(path.text)).map((c) => c.guard);
+          const guards = [...active.filter((a) => covers(a.path, under)).map((a) => a.guard), ...own, ...e.guards];
+          const route: Route = { method: e.method, path: join(base, path), guards, conditional: conditional || e.conditional, file: e.file, lines: e.lines, ...(e.step !== undefined && { step: e.step }) };
           routes.set(`${route.method} ${route.path} ${e.file} ${e.lines}`, route);
           continue;
         }

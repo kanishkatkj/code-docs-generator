@@ -130,16 +130,16 @@ Every request first passes through `unnamed function`, `sameOriginOnly`, `expres
 | POST | `/api/auth/reset` | `limiter` | [`server/src/auth.ts:221`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/auth.ts#L221-L237) |
 | GET | `/api/sources/:source/stickies` | `requireUser`, `ownPdfOnly` | [`server/src/stickies.ts:77`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/stickies.ts#L77-L80) |
 | POST | `/api/sources/:source/stickies` | `requireUser`, `ownPdfOnly` | [`server/src/stickies.ts:82`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/stickies.ts#L82-L89) |
-| PUT | `/api/sources/:source/stickies/:id` | `requireUser`, `ownPdfOnly` | [`server/src/stickies.ts:91`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/stickies.ts#L91-L99) |
-| DELETE | `/api/sources/:source/stickies/:id` | `requireUser`, `ownPdfOnly` | [`server/src/stickies.ts:101`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/stickies.ts#L101-L104) |
+| PUT | `/api/sources/:source/stickies/:id` | `requireUser`, `ownPdfOnly`, `check of :id` | [`server/src/stickies.ts:91`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/stickies.ts#L91-L99) |
+| DELETE | `/api/sources/:source/stickies/:id` | `requireUser`, `ownPdfOnly`, `check of :id` | [`server/src/stickies.ts:101`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/stickies.ts#L101-L104) |
 | GET | `/api/sources` | `requireUser` | [`server/src/sources.ts:90`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L90-L96) |
 | POST | `/api/sources/notes` | `requireUser` | [`server/src/sources.ts:98`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L98-L107) |
 | POST | `/api/sources/files` | `requireUser`, `notTooBig`, `upload.array` | [`server/src/sources.ts:110`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L110-L136) |
-| GET | `/api/sources/:id` | `requireUser` | [`server/src/sources.ts:176`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L176-L183) |
-| PUT | `/api/sources/:id` | `requireUser` | [`server/src/sources.ts:185`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L185-L200) |
-| POST | `/api/sources/:id/retry` | `requireUser` | [`server/src/sources.ts:202`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L202-L211) |
-| GET | `/api/sources/:id/file` | `requireUser` | [`server/src/sources.ts:213`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L213-L235) |
-| DELETE | `/api/sources/:id` | `requireUser` | [`server/src/sources.ts:237`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L237-L241) |
+| GET | `/api/sources/:id` | `requireUser`, `check of :id` | [`server/src/sources.ts:176`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L176-L183) |
+| PUT | `/api/sources/:id` | `requireUser`, `check of :id` | [`server/src/sources.ts:185`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L185-L200) |
+| POST | `/api/sources/:id/retry` | `requireUser`, `check of :id` | [`server/src/sources.ts:202`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L202-L211) |
+| GET | `/api/sources/:id/file` | `requireUser`, `check of :id` | [`server/src/sources.ts:213`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L213-L235) |
+| DELETE | `/api/sources/:id` | `requireUser`, `check of :id` | [`server/src/sources.ts:237`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts#L237-L241) |
 | POST | `/api/search` | `requireUser` | [`server/src/search.ts:112`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/search.ts#L112-L117) |
 | GET | `/api/conversations` | `requireUser` | [`server/src/ask.ts:32`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/ask.ts#L32-L42) |
 | GET | `/api/conversations/:id` | `requireUser` | [`server/src/ask.ts:54`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/ask.ts#L54-L59) |
@@ -148,8 +148,8 @@ Every request first passes through `unnamed function`, `sameOriginOnly`, `expres
 | POST | `/api/conversations` | `requireUser`, `limiter` | [`server/src/ask.ts:78`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/ask.ts#L78-L118) |
 | GET | `/api/categories` | `requireUser` | [`server/src/categories.ts:29`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L29-L34) |
 | POST | `/api/categories` | `requireUser` | [`server/src/categories.ts:36`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L36-L44) |
-| PUT | `/api/categories/:id` | `requireUser` | [`server/src/categories.ts:46`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L46-L58) |
-| DELETE | `/api/categories/:id` | `requireUser` | [`server/src/categories.ts:61`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L61-L64) |
+| PUT | `/api/categories/:id` | `requireUser`, `check of :id` | [`server/src/categories.ts:46`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L46-L58) |
+| DELETE | `/api/categories/:id` | `requireUser`, `check of :id` | [`server/src/categories.ts:61`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L61-L64) |
 | POST | `/api/categories/move` | `requireUser` | [`server/src/categories.ts:67`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L67-L76) |
 | POST | `/api/categories/organise` | `requireUser`, `limiter` | [`server/src/categories.ts:87`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L87-L131) |
 | POST | `/api/categories/keep` | `requireUser` | [`server/src/categories.ts:133`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/categories.ts#L133-L136) |
@@ -157,22 +157,83 @@ Every request first passes through `unnamed function`, `sameOriginOnly`, `expres
 | GET | `/api/comparisons` | `requireUser` | [`server/src/compare.ts:262`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/compare.ts#L262-L279) |
 | POST | `/api/comparisons/:id/hide` | `requireUser` | [`server/src/compare.ts:281`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/compare.ts#L281-L286) |
 | GET | `/api/quizzes` | `requireUser` | [`server/src/quizzes.ts:82`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L82-L104) |
-| GET | `/api/quizzes/:id` | `requireUser` | [`server/src/quizzes.ts:138`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L138-L146) |
-| POST | `/api/quizzes/:id/start` | `requireUser` | [`server/src/quizzes.ts:148`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L148-L151) |
-| POST | `/api/quizzes/:id/finish` | `requireUser` | [`server/src/quizzes.ts:153`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L153-L160) |
-| DELETE | `/api/quizzes/:id` | `requireUser` | [`server/src/quizzes.ts:162`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L162-L165) |
-| POST | `/api/quizzes/:id/answers` | `requireUser` | [`server/src/quizzes.ts:167`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L167-L207) |
-| POST | `/api/quizzes/questions/:id/remove` | `requireUser` | [`server/src/quizzes.ts:210`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L210-L213) |
+| GET | `/api/quizzes/:id` | `requireUser`, `check of :id` | [`server/src/quizzes.ts:138`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L138-L146) |
+| POST | `/api/quizzes/:id/start` | `requireUser`, `check of :id` | [`server/src/quizzes.ts:148`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L148-L151) |
+| POST | `/api/quizzes/:id/finish` | `requireUser`, `check of :id` | [`server/src/quizzes.ts:153`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L153-L160) |
+| DELETE | `/api/quizzes/:id` | `requireUser`, `check of :id` | [`server/src/quizzes.ts:162`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L162-L165) |
+| POST | `/api/quizzes/:id/answers` | `requireUser`, `check of :id` | [`server/src/quizzes.ts:167`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L167-L207) |
+| POST | `/api/quizzes/questions/:id/remove` | `requireUser`, `check of :id` | [`server/src/quizzes.ts:210`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L210-L213) |
 | POST | `/api/quizzes` | `requireUser`, `limiter` | [`server/src/quizzes.ts:225`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts#L225-L297) |
 | GET | `/api/syllabuses` | `requireUser` | [`server/src/syllabus.ts:44`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L44-L46) |
-| GET | `/api/syllabuses/:id` | `requireUser` | [`server/src/syllabus.ts:48`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L48-L52) |
-| DELETE | `/api/syllabuses/:id` | `requireUser` | [`server/src/syllabus.ts:54`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L54-L57) |
-| POST | `/api/syllabuses/:id/topics` | `requireUser` | [`server/src/syllabus.ts:59`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L59-L73) |
-| DELETE | `/api/syllabuses/:id/topics/:topic` | `requireUser` | [`server/src/syllabus.ts:75`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L75-L83) |
+| GET | `/api/syllabuses/:id` | `requireUser`, `check of :id` | [`server/src/syllabus.ts:48`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L48-L52) |
+| DELETE | `/api/syllabuses/:id` | `requireUser`, `check of :id` | [`server/src/syllabus.ts:54`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L54-L57) |
+| POST | `/api/syllabuses/:id/topics` | `requireUser`, `check of :id` | [`server/src/syllabus.ts:59`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L59-L73) |
+| DELETE | `/api/syllabuses/:id/topics/:topic` | `requireUser`, `check of :id` | [`server/src/syllabus.ts:75`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L75-L83) |
 | POST | `/api/syllabuses` | `requireUser`, `limiter` | [`server/src/syllabus.ts:125`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L125-L155) |
-| POST | `/api/syllabuses/:id/check` | `requireUser`, `limiter` | [`server/src/syllabus.ts:158`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L158-L164) |
+| POST | `/api/syllabuses/:id/check` | `requireUser`, `check of :id`, `limiter` | [`server/src/syllabus.ts:158`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts#L158-L164) |
 | GET | `/api/insights` | `requireUser` | [`server/src/insights.ts:14`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/insights.ts#L14-L20) |
 | POST | `/api/insights/gaps/:id/dismiss` | `requireUser` | [`server/src/insights.ts:22`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/insights.ts#L22-L32) |
+
+## One request, step by step
+
+An example of how the parts work together: `GET /api/syllabuses/:id`.
+
+Solid arrows show the order. Dashed arrows go to what a step can use, which depends on the request. Packages are only shown when the request passes through them.
+
+```mermaid
+flowchart TD
+  accTitle: What can happen during GET /api/syllabuses/:id
+  b0["GET /api/syllabuses/#58;id<br/>The request"]
+  b1["unnamed function<br/>server/src/app.ts"]
+  b2["sameOriginOnly<br/>server/src/app.ts"]
+  b3["express.json<br/>Passes through"]
+  b4["requireUser<br/>server/src/auth.ts"]
+  b5["check of #58;id<br/>server/src/syllabus.ts"]
+  b6["The route#39;s function<br/>server/src/syllabus.ts"]
+  b7["listSyllabuses<br/>server/src/syllabus.ts"]
+  b8["topicsOf<br/>server/src/syllabus.ts"]
+  b9["readToken<br/>server/src/auth.ts"]
+  b10["hashToken<br/>server/src/auth.ts"]
+  b11["sessions<br/>Table#44; only read"]
+  b12["users<br/>Table#44; only read"]
+  b13["sources<br/>Table#44; only read"]
+  b14["syllabuses<br/>Table#44; only read"]
+  b15["syllabus_topics<br/>Table#44; only read"]
+  b0 --> b1
+  b1 --> b2
+  b2 --> b3
+  b3 --> b4
+  b4 --> b5
+  b5 --> b6
+  b4 -.-> b9
+  b4 -.-> b10
+  b6 -.-> b7
+  b6 -.-> b8
+  b4 -.-> b11
+  b4 -.-> b12
+  b7 -.-> b13
+  b8 -.-> b13
+  b7 -.-> b14
+  b7 -.-> b15
+  b8 -.-> b15
+```
+
+<details>
+<summary>All connections as text</summary>
+
+| Step | Leads to |
+| --- | --- |
+| `GET /api/syllabuses/:id` | then `unnamed function` |
+| `unnamed function` | then `sameOriginOnly` |
+| `sameOriginOnly` | then `express.json` |
+| `express.json` | then `requireUser` |
+| `requireUser` | then `check of :id`, `readToken`, `hashToken`, `sessions`, `users` |
+| `check of :id` | then `The route's function` |
+| `The route's function` | `listSyllabuses`, `topicsOf` |
+| `listSyllabuses` | `sources`, `syllabuses`, `syllabus_topics` |
+| `topicsOf` | `sources`, `syllabus_topics` |
+
+</details>
 
 ## Database
 

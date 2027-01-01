@@ -12,11 +12,13 @@ export interface Point {
 /** Places the boxes in rows, with what is used below what uses it, and finds a way for each arrow. */
 export function place({ boxes, arrows: all }: Diagram) {
   const arrows = all.filter((a) => !a.hidden);
+  // The steps of a request are kept close together, in a line that is as straight as possible.
+  const ordered = arrows.some((a) => a.next);
   const graph = new graphlib.Graph();
-  graph.setGraph({ rankdir: 'TB', nodesep: 26, ranksep: 60, marginx: 4, marginy: 4 });
+  graph.setGraph({ rankdir: 'TB', nodesep: 26, ranksep: ordered ? 36 : 60, marginx: 4, marginy: 4 });
   graph.setDefaultEdgeLabel(() => ({}));
   boxes.forEach((b, i) => graph.setNode(String(i), { width: Math.max(110, Math.max(b.name.length * 9.8, b.detail.length * 8) + 32), height: HEIGHT }));
-  for (const a of arrows) graph.setEdge(String(a.from), String(a.to), a.count > 1 ? { width: 30, height: 20, labelpos: 'c' } : {});
+  for (const a of arrows) graph.setEdge(String(a.from), String(a.to), { weight: a.next ? 20 : 1, ...(a.count > 1 && { width: 30, height: 20, labelpos: 'c' }) });
   layout(graph);
   const { width = 0, height = 0 } = graph.graph();
   const nodes = boxes.map((b, i) => ({ ...b, ...(graph.node(String(i)) as Point & { width: number }) }));
@@ -42,7 +44,10 @@ export function place({ boxes, arrows: all }: Diagram) {
     ];
     return { ...a, x: edge.x, y: edge.y, points, path: line(points) };
   });
-  return { width, height, nodes, edges };
+  // Lines can go further to the side than the boxes do.
+  const sides = edges.flatMap((e) => e.points.map((p) => p.x));
+  const left = Math.min(0, ...sides.map((x) => x - 4));
+  return { left, width: Math.max(width, ...sides.map((x) => x + 4)) - left, height, nodes, edges };
 }
 
 /** A line through all points, with small round corners. */

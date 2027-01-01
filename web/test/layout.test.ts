@@ -23,11 +23,12 @@ test('no arrow runs through or behind a box, also with loops', () => {
       const [from, to] = [random(size), random(size)];
       if (from !== to) pairs.set(`${from} ${to}`, [from, to]);
     }
-    const diagram: Diagram = { boxes, arrows: [...pairs.values()].map(([from, to]) => ({ from, to, count: 1 + random(3) })) };
-    const { nodes, edges } = place(diagram);
+    const diagram: Diagram = { boxes, arrows: [...pairs.values()].map(([from, to]) => ({ from, to, count: 1 + random(3), next: round % 2 === 1 && to === from + 1 })) };
+    const { left, width, nodes, edges } = place(diagram);
     assert.equal(edges.length, diagram.arrows.length);
     for (const e of edges) {
       assert.ok(!e.path.includes('NaN'));
+      assert.ok(e.points.every((p) => p.x >= left && p.x <= left + width), 'inside the picture');
       for (let i = 1; i < e.points.length; i++) for (const n of nodes) assert.ok(!crosses(e.points[i - 1], e.points[i], n), `round ${round}: ${e.from} > ${e.to} through ${n.name}`);
     }
   }
