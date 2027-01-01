@@ -159,3 +159,66 @@ test('says so when no AI is set up', async (t) => {
   assert.equal((await v.raw(`/api/projects/${body.id}/progress`)).body.available, false);
   assert.equal((await v.raw(`/api/projects/${body.id}/read`, { method: 'POST' })).status, 503);
 });
+
+const order = { kind: 'summary', reader: 'developer' };
+const written = async (p: Awaited<ReturnType<typeof project>>) => {
+  const list = async () => (await p.v.raw(`${p.url}/documents`)).body as any[];
+  await until(async () => (await list()).every((d) => d.status !== 'waiting'));
+  return list();
+};
+
+test('writes a summary in the background, and again when asked', async (t) => {
+  const made = madeUpAi(honest);
+  current = made.ai;
+  const p = await project(t);
+  const ask = (body: object = order) => p.v.post(`/projects/${p.id}/documents`, body);
+  assert.equal((await ask()).status, 409); // The files must be read first.
+  await p.read();
+  await p.finished();
+
+  const [first, second] = await Promise.all([ask(), ask()]);
+  assert.deepEqual([first.status, second.body.id], [202, first.body.id]);
+  const [d] = await written(p);
+  assert.deepEqual([d.kind, d.reader, d.status, d.content.sections[0].title], ['summary', 'developer', 'done', 'In short']);
+  assert.ok(d.content.sources.every((s: any) => s.file && s.lines.length === 2));
+  assert.equal(made.prompts.filter((x) => x.purpose === 'write').length, 2);
+
+  assert.equal((await ask()).body.id, d.id);
+  assert.equal((await written(p)).length, 1);
+  assert.equal(made.prompts.filter((x) => x.purpose === 'write').length, 4);
+
+  assert.equal((await p.v.raw(`${p.url}/documents/${d.id}`, { method: 'DELETE' })).status, 204);
+  assert.deepEqual(await written(p), []);
+});
+
+test('a document that keeps failing is marked, and can be tried again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  await p.read();
+  await p.finished();
+  current = madeUpAi(honest, undefined, () => { throw new Error('The AI is down'); }).ai;
+  await p.v.post(`/projects/${p.id}/documents`, order);
+  assert.equal((await written(p))[0].status, 'failed');
+  current = madeUpAi(honest).ai;
+  await p.v.post(`/projects/${p.id}/documents`, order);
+  assert.equal((await written(p))[0].status, 'done');
+});
+
+test('documents need a known reader, and belong to one person', async (t) => {
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  await p.read();
+  await p.finished();
+  for (const body of [{}, { kind: 'summary' }, { kind: 'poem', reader: 'child' }, { kind: 'summary', reader: 'toString' }, { kind: 'summary', reader: 'other', about: '  ' }, { kind: 'summary', reader: 'other', about: 'x'.repeat(201) }]) {
+    assert.equal((await p.v.post(`/projects/${p.id}/documents`, body)).status, 400, JSON.stringify(body));
+  }
+  await p.v.post(`/projects/${p.id}/documents`, { kind: 'summary', reader: 'other', about: ' my\nteacher\0 ' });
+  const [d] = await written(p);
+  assert.equal(d.about, 'my teacher');
+  const other = await p.server.user();
+  assert.equal((await other.raw(`${p.url}/documents`)).status, 404);
+  assert.equal((await other.post(`/projects/${p.id}/documents`, order)).status, 404);
+  assert.equal((await other.raw(`${p.url}/documents/${d.id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await p.v.raw(`${p.url}/documents/nonsense`, { method: 'DELETE' })).status, 404);
+});

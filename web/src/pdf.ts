@@ -99,7 +99,7 @@ export function toPdf(doc: Document): TDocumentDefinitions {
     language: 'en',
     pageSize: 'A4',
     pageMargins: [MARGIN, MARGIN, MARGIN, MARGIN + 6],
-    defaultStyle: { font: 'Roboto', fontSize: 10, lineHeight: 1.2, color: INK },
+    defaultStyle: { font: 'Roboto', fontSize: doc.large ? 14 : 10, lineHeight: 1.2, color: INK },
     footer: (page, pages) => ({ columns: [{ text: plain(doc.title) }, { text: `${page} of ${pages}`, alignment: 'right' }], fontSize: 8, color: SOFT, margin: [MARGIN, 12, MARGIN, 0] }),
     // A heading at the very bottom moves to the next page.
     pageBreakBefore: (node) => !!node.headlineLevel && node.startPosition.verticalRatio > 0.86,

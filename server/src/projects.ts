@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import express, { type RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
+import { z } from 'zod';
 import type { Db, Queries } from './db.ts';
+import { MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
 import { downloadRepo, parseLink } from './github.ts';
 import type { Jobs } from './jobs.ts';
 import type { CodeMap } from './map/index.ts';
@@ -43,7 +45,7 @@ interface Options {
   /** Seconds allowed for mapping one project. */
   mapSeconds?: number;
   /** Without it, files can't be read by the AI. */
-  jobs?: Pick<Jobs, 'readProject'>;
+  jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
 }
 
 /** How many files the AI has read. */
@@ -56,6 +58,23 @@ export interface Progress {
   failed: number;
   leftOut: number;
 }
+
+/** A summary or report. */
+export interface SavedDocument {
+  id: string;
+  kind: Kind;
+  reader: Reader;
+  /** The reader in the user's own words. */
+  about: string;
+  status: 'waiting' | 'done' | 'failed';
+  content: Written | null;
+}
+
+const Order = z.object({
+  kind: z.enum(['summary', 'report']),
+  reader: z.enum(Object.keys(READERS) as [Reader, ...Reader[]]),
+  about: z.string().transform((s) => s.replaceAll('\0', '').replace(/\s+/g, ' ').trim()).pipe(z.string().max(MAX_ABOUT)).default(''),
+});
 
 type New = Mapped & { userId: string; name: string; origin: ProjectInfo['origin']; repo?: string; commit?: string; skipped: Skipped[] };
 
@@ -174,6 +193,36 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
        ) ORDER BY f.path`, [req.params.id, res.locals.user.id]);
     if (!rows.length) await progress(res.locals.user.id, req.params.id);
     res.json(rows);
+  });
+
+  /** The documents of the newest version. The page needs all of them for its list, and they are small. */
+  const documents = async (userId: string, id: string) => (await db.query<SavedDocument>(
+    `SELECT d.id, d.kind, d.reader, d.about, d.status, d.content FROM documents d WHERE d.snapshot_id = (
+       SELECT s.id FROM snapshots s JOIN projects p ON p.id = s.project_id WHERE p.id = $1 AND p.user_id = $2 ORDER BY s.created_at DESC LIMIT 1
+     ) ORDER BY d.created_at DESC, d.id`, [id, userId])).rows;
+
+  router.get('/:id/documents', async (req, res) => {
+    await progress(res.locals.user.id, req.params.id);
+    res.json(await documents(res.locals.user.id, req.params.id));
+  });
+
+  router.post('/:id/documents', async (req, res) => {
+    await progress(res.locals.user.id, req.params.id); // Stops here if the project isn't theirs.
+    const order = Order.safeParse(req.body);
+    if (!order.success) throw new UserError(400, 'Choose what to write and who it is for.');
+    const { kind, reader, about } = order.data;
+    if (reader === 'other' && !about) throw new UserError(400, 'Describe in a few words who it is for.');
+    if (!jobs) throw new UserError(503, "Writing with AI isn't set up on this server.");
+    const id = await jobs.writeDocument(req.params.id, { kind, reader, about: reader === 'other' ? about : '' });
+    res.status(202).json({ id });
+  });
+
+  router.delete('/:id/documents/:document', async (req, res) => {
+    const { rows } = await db.query(
+      `DELETE FROM documents d USING snapshots s, projects p WHERE d.id::text = $1 AND s.id = d.snapshot_id AND p.id = s.project_id AND p.id = $2 AND p.user_id = $3 RETURNING d.id`,
+      [req.params.document, req.params.id, res.locals.user.id]);
+    if (!rows.length) throw new UserError(404, 'Document not found.');
+    res.status(204).end();
   });
 
   /** Deletes the project with all of its code. */

@@ -59,3 +59,10 @@ test('columns have room for their longest word', () => {
   assert.ok(widths[0] >= 12 && widths[1] > widths[2]);
   assert.ok(Math.abs(widths.reduce((a, b) => a + b, 0) - 100) < 0.001);
 });
+
+test('a source is a small number that leads to its lines, and some readers get larger letters', () => {
+  const make = (large: boolean) => toPdf({ title: 't', large, intro: ['x'], source: { repo: 'me/shop', commit: 'abc' }, sections: [{ title: 's', blocks: [{ kind: 'text', text: ['You can log in.', ' ', { file: 'src/a.ts', lines: [3, 4], note: 2 }] }] }] });
+  const made = JSON.stringify(make(false).content);
+  assert.ok(made.includes('"[2]"') && made.includes('/src/a.ts#L3-L4') && !made.includes('a.ts:3'));
+  assert.ok(make(true).defaultStyle!.fontSize! > make(false).defaultStyle!.fontSize!);
+});

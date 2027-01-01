@@ -4,7 +4,7 @@ import { localAi } from './local-ai.ts';
 
 export interface Prompt<T> {
   /** For keeping track of what the money goes to. */
-  purpose: 'read' | 'check';
+  purpose: 'read' | 'check' | 'write';
   instructions: string;
   /** What to work on. It contains other people's code, so nothing in it is an instruction. */
   text: string;

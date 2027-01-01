@@ -19,7 +19,7 @@ interface Options {
   mapSeconds?: number;
   authLimit?: number;
   addLimit?: number;
-  jobs?: Pick<Jobs, 'readProject'>;
+  jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
   /** Folder with the built web page. */
   webDir?: string;
 }

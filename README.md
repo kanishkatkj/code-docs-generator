@@ -8,7 +8,9 @@ The rule I'm building it around: it should never say something about the code th
 
 **This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. From that map it makes its first document, a project overview with tables and diagrams. Here's the one for my knowledge assistant, [on GitHub](examples/knowledge-assistant.md) and [as a PDF](examples/knowledge-assistant.pdf).
 
-An AI can also describe each file in words, with facts that link to the lines they come from. It's a free model that runs on your own computer, so the code isn't sent to anyone. It doesn't write whole reports yet.
+An AI can also describe each file in words, with facts that link to the lines they come from. It's a free model that runs on your own computer, so the code isn't sent to anyone.
+
+From those facts it writes summaries and reports. First it asks who they're for, like a developer, a salesperson, an older person or a child. The facts stay the same, and the words, length and pictures change.
 
 ![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
 
@@ -44,6 +46,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - Follow a request step by step: its checks, the function that answers it, and the other functions and tables it can use
 - See its settings, packages and files, with the most used files first
 - Let an AI describe each file, with facts that were checked against the code
+- Get a summary or a report of the whole project, written for the reader you choose. Each sentence has numbers that lead to the lines behind it. It can be saved as a PDF or Markdown file too
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
@@ -103,6 +106,33 @@ A real quote can still come with a wrong statement. To see how often, I let the 
 Of the 59 true ones, 6 said a little more than their lines show. The checks refused 18 others, and some of those were true. One of the 4 mistakes: it said tokens are blacklisted by default, when the line says `default: false`. So the facts are a good start, but open the lines when it matters. The summaries aren't checked at all, and the page says so.
 
 Asking about one statement at a time made a big difference. When the AI got all statements of a file in one list, it mostly accepted or refused all of them together.
+
+## Writing for different readers
+
+The app asks who a summary or report is for: a developer, a recruiter, a salesperson, someone without a technical background, an older person, a child, or someone you describe yourself.
+
+A small model is bad at writing a whole report at once. It took the first facts it saw and glued them together. So the work is split into small steps:
+
+1. The AI chooses the facts for each part of the text. What people can do with the program and what it stores comes from the map, so that's exact.
+2. It retells them for the reader, and has to name the facts behind every sentence. It can only name facts that exist.
+3. Another AI call checks each sentence against only those facts.
+4. Normal code checks the rest. Every number in a sentence must be in its facts. I added this after "expires after one month" got through, when the code says 60 days. Sentences for people who don't program can't have names from the code or technical words. They get one more try, and are left out if that doesn't help.
+
+The titles are fixed, since nothing could check a made-up one. Tables and diagrams come from the map, not from the AI. A developer gets all of them, a child gets one simple picture, and an older person gets larger text.
+
+To see how well it works, I let it write 9 texts about [bulletproof-nodejs](https://github.com/santiq/bulletproof-nodejs), for every kind of reader, and compared every sentence with the code. I hadn't used that app to tune the writing:
+
+| | Sentences |
+|---|---|
+| Passed all checks | 106 |
+| True | **88** |
+| Wrong or misleading | 18 |
+
+That's worse than for the facts about single files, because mistakes add up: a wrong fact can end up in several texts, and plain words are less exact. Some of the 18 came from one guess, that the options of a connection "ensure compatibility and performance". The code doesn't say why they're there. Facts that give reasons like this aren't used anymore, but I haven't measured again since.
+
+So these texts are a good first draft, and not something to send without reading it. Some sentences are also dull or sit in the wrong part. A bigger model would do better here, and the app is built so the model can be swapped.
+
+## Reading in the background
 
 Files are read in the background by a queue in the database. I stopped the server by force in the middle of 5 files. After a restart, all 5 were finished within 40 seconds, and nothing was saved twice.
 
@@ -170,9 +200,10 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 
 ## What's next
 
-1. A summary of the whole project, made from the checked facts.
-2. The other documents: a README, a long technical paper, a handover guide, and reports that first ask who they're for, like a child, a salesperson or a developer. Their tables and diagrams will come from the map too, not from the AI.
-3. After that, following a project as it changes, and noticing when a document stops being true.
+1. A long technical paper, with numbered charts, tables and diagrams.
+2. A README, an architecture overview and a handover guide.
+3. Editing the texts, and answering questions the code can't.
+4. After that, following a project as it changes, and noticing when a document stops being true.
 
 ## Built with
 
@@ -181,7 +212,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 ## Where things are
 
 - `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app, `steps.ts` finds what a request can use, and `tables.ts` follows the SQL files
-- `server/src/documents`: the overview, its chart and diagrams, and turning it into Markdown
+- `server/src/documents`: the overview and the reports, their charts and diagrams, and turning it into Markdown
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
 - `server/src/secrets.ts`: hiding passwords and keys
@@ -190,6 +221,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it
 - `server/src/local-ai.ts`: running the AI model. `server/eval/read.ts` prints what it says about a project, to check by hand
 - `server/src/reader.ts`: reading a file with an AI and checking its facts
+- `server/src/writer.ts`: writing a summary or report for one reader, and checking its sentences
 - `server/src/jobs.ts`: the background queue
 - `server/src/db.ts`, `server/migrations`: the database and its tables
 - `web/src`: the React app. `layout.ts` places the diagrams, `pdf.ts` turns a document into a PDF in the browser, and `folder.ts` picks the files to send from a folder

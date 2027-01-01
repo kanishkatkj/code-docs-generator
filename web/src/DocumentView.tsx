@@ -1,22 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { diagramRows, toMarkdown } from '../../server/src/documents/markdown.ts';
-import { overview, type Block, type Text } from '../../server/src/documents/overview.ts';
+import type { Block, Document, Text } from '../../server/src/documents/overview.ts';
 import { share } from '../../server/src/documents/sizes.ts';
-import type { Project } from './api.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { Place, type Open } from './ProjectPage.tsx';
 
-/** The overview, with a button that saves the same document as Markdown. */
-export function DocumentView({ project, open }: { project: Project; open: Open }) {
-  const doc = useMemo(() => overview(project), [project]);
-
+/** A document, with buttons that save it as a PDF or as Markdown. `name` is for the files. */
+export function DocumentView({ doc, name, open }: { doc: Document; name: string; open: Open }) {
   const [pdf, setPdf] = useState<'making' | 'failed'>();
 
   function save(file: Blob, ending: string) {
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${project.name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}-overview.${ending}`;
+    link.download = `${name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}.${ending}`;
     link.click();
     // The browser needs a moment to start the download.
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -36,7 +33,7 @@ export function DocumentView({ project, open }: { project: Project; open: Open }
   }
 
   return (
-    <article className="document">
+    <article className={doc.large ? 'document large' : 'document'}>
       <div className="document-head">
         <p><Pieces text={doc.intro} open={open} /> Both files have the same content. The Markdown one is for GitHub, which can show its diagrams.</p>
         <div className="downloads">
@@ -99,5 +96,5 @@ function Table({ head, rows, open }: { head: string[]; rows: Text[][]; open: Ope
 }
 
 function Pieces({ text, open }: { text: Text; open: Open }) {
-  return text.map((p, i) => (typeof p === 'string' ? p : 'code' in p ? <code key={i}>{p.code}</code> : <Place key={i} {...p} open={open} />));
+  return text.map((p, i) => (typeof p === 'string' ? p : 'code' in p ? <code key={i}>{p.code}</code> : p.note ? <button key={i} className="link note" aria-label={`Source ${p.note}`} title={p.lines ? `${p.file}:${p.lines[0]}` : p.file} onClick={() => open(p.file, p.lines)}>{p.note}</button> : <Place key={i} {...p} open={open} />));
 }

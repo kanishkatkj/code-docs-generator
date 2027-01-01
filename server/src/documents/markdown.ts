@@ -61,11 +61,11 @@ type Place = Extract<Piece, { file: string }>;
 function piece(p: Piece, source: Document['source']): string {
   if (typeof p === 'string') return plain(p);
   if ('code' in p) return code(p.code);
-  const label = code(placeName(p));
+  const label = p.note ? `\\[${p.note}\\]` : code(placeName(p));
   return source ? `[${label}](${placeLink(p, source)})` : label;
 }
 
-export const placeName = ({ file, lines }: Place) => (lines ? `${file}:${lines[0]}` : file);
+export const placeName = ({ file, lines, note }: Place) => (note ? `[${note}]` : lines ? `${file}:${lines[0]}` : file);
 
 /** The code on GitHub, in the version that was read. */
 export function placeLink(p: Place, source: NonNullable<Document['source']>): string {

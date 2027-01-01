@@ -5,7 +5,7 @@ import { fileSizes, folderSizes, share, sumOf, type Bar } from './sizes.ts';
 import { fileDiagram, folderDiagram, tableDiagram, type Diagram } from './diagram.ts';
 
 /** A piece of a sentence: normal text, a name from the code, or a place in it that can be opened. */
-export type Piece = string | { code: string } | { file: string; lines?: [number, number] };
+export type Piece = string | { code: string } | { file: string; lines?: [number, number]; /** Shown as this number, like a footnote. */ note?: number };
 export type Text = Piece[];
 
 export type Block =
@@ -23,6 +23,8 @@ export interface Document {
   source?: { repo: string; commit: string };
   intro: Text;
   sections: { title: string; blocks: Block[] }[];
+  /** For readers who like bigger letters. */
+  large?: boolean;
 }
 
 export interface Source {
@@ -34,7 +36,7 @@ export interface Source {
 }
 
 const MOST_USED = 10;
-const text = (...pieces: Text): Block => ({ kind: 'text', text: pieces });
+export const text = (...pieces: Text): Block => ({ kind: 'text', text: pieces });
 
 /** An overview of a project, made only from the code map. There is no AI in it, and it says what it doesn't know. */
 export function overview({ name, repo, commit, map, skipped = [] }: Source): Document {
@@ -47,7 +49,7 @@ export function overview({ name, repo, commit, map, skipped = [] }: Source): Doc
   };
 }
 
-function atAGlance(map: CodeMap) {
+export function atAGlance(map: CodeMap) {
   const tests = map.files.filter((f) => f.test).length;
   const lines = map.files.reduce((sum, f) => sum + f.lines, 0);
   const rows: Text[][] = [
@@ -61,7 +63,7 @@ function atAGlance(map: CodeMap) {
   return { title: 'At a glance', blocks: [{ kind: 'table', head: ['What', 'How many'], rows } as Block] };
 }
 
-function sizes(map: CodeMap) {
+export function sizes(map: CodeMap) {
   const folders = folderSizes(map);
   const files = fileSizes(map);
   const blocks: Block[] = [];
@@ -83,7 +85,7 @@ const shortcuts = (d: Diagram) => {
   return hidden ? ` To keep it readable, ${plural(hidden, 'arrow is', 'arrows are')} left out where other arrows already lead the same way. The list below has all of them.` : '';
 };
 
-function connections(map: CodeMap) {
+export function connections(map: CodeMap) {
   const blocks: Block[] = [];
   const folders = folderDiagram(map);
   if (folders) blocks.push(
@@ -111,7 +113,7 @@ function mostUsed(map: CodeMap) {
   };
 }
 
-function routes(map: CodeMap) {
+export function routes(map: CodeMap) {
   if (!map.routes.length) return { title: 'Routes', blocks: [text('No routes were found. Only Express routes can be read.')] };
   const shared = sharedSteps(map.routes);
   const blocks: Block[] = [];
@@ -135,7 +137,7 @@ export function requestBlocks(map: CodeMap, route: CodeMap['routes'][number]): B
   ];
 }
 
-function oneRequest(map: CodeMap) {
+export function oneRequest(map: CodeMap) {
   const route = exampleRoute(map);
   if (!route) return undefined;
   return { title: 'One request, step by step', blocks: [text('An example of how the parts work together: ', { code: `${route.method} ${route.path}` }, '.'), ...requestBlocks(map, route)] };
@@ -143,7 +145,7 @@ function oneRequest(map: CodeMap) {
 
 const guards = (list: Guard[]): Text => list.flatMap((g, i) => [...(i ? [', '] : []), { code: g.name }, ...(g.conditional ? [' (sometimes)'] : [])]);
 
-function tables({ tables = [] }: CodeMap) {
+export function tables({ tables = [] }: CodeMap) {
   if (!tables.length) return undefined;
   const known = new Set(tables.map((t) => t.name.toLowerCase()));
   const diagram = tableDiagram(tables);
@@ -160,7 +162,7 @@ function tables({ tables = [] }: CodeMap) {
   return { title: 'Database', blocks };
 }
 
-function settings(map: CodeMap) {
+export function settings(map: CodeMap) {
   const rows = settingRows(map);
   if (!rows.length) return { title: 'Settings', blocks: [text('No settings were found. They usually come from ', { code: 'process.env' }, '.')] };
   return { title: 'Settings', blocks: [
@@ -171,7 +173,7 @@ function settings(map: CodeMap) {
 
 const packageNames = (map: CodeMap) => Object.keys(map.packages).filter((p) => !p.startsWith('node:')).sort();
 
-function packages(map: CodeMap) {
+export function packages(map: CodeMap) {
   const names = packageNames(map);
   if (!names.length) return undefined;
   return { title: 'Packages', blocks: [

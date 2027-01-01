@@ -1,3 +1,4 @@
+import type { Kind, Reader, Written } from '../../server/src/documents/readers.ts';
 import type { CodeMap } from '../../server/src/map/types.ts';
 
 export type { CodeMap };
@@ -40,6 +41,16 @@ export interface Explained {
   facts: { id: string; statement: string; lines: [number, number]; quote: string }[];
 }
 
+/** A summary or report. */
+export interface SavedDocument {
+  id: string;
+  kind: Kind;
+  reader: Reader;
+  about: string;
+  status: 'waiting' | 'done' | 'failed';
+  content: Written | null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -79,6 +90,9 @@ export const api = {
   progress: (id: string) => call<Progress>(`/projects/${id}/progress`),
   explain: (id: string) => call<Progress>(`/projects/${id}/read`, { method: 'POST' }),
   facts: (id: string) => call<Explained[]>(`/projects/${id}/facts`),
+  documents: (id: string) => call<SavedDocument[]>(`/projects/${id}/documents`),
+  write: (id: string, { kind, reader, about }: Pick<SavedDocument, 'kind' | 'reader' | 'about'>) => post<{ id: string }>(`/projects/${id}/documents`, { kind, reader, about }),
+  removeDocument: (id: string, document: string) => call<void>(`/projects/${id}/documents/${document}`, { method: 'DELETE' }),
   addLink: (link: string) => post<Project>('/projects/github', { link }),
   /** A folder is packed into a ZIP first. */
   addFile: (kind: 'zip' | 'folder', file: Blob, name: string) => {
