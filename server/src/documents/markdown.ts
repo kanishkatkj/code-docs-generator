@@ -1,4 +1,5 @@
 import type { Diagram } from './diagram.ts';
+import { share, type Bar } from './sizes.ts';
 import type { Block, Document, Piece, Text } from './overview.ts';
 
 /**
@@ -13,6 +14,7 @@ export function toMarkdown(doc: Document): string {
   const block = (b: Block): string => {
     if (b.kind === 'text') return inline(b.text);
     if (b.kind === 'list') return b.items.map((i) => `- ${inline(i)}`).join('\n');
+    if (b.kind === 'bars') return bars(b.bars, b.total, (t) => inline(t, true));
     if (b.kind === 'diagram') return `${mermaid(b.diagram, b.title)}\n\n<details>\n<summary>All connections as text</summary>\n\n${table(b.head, diagramRows(b.diagram).map((r) => r.map((t) => inline(t, true))))}\n\n</details>`;
     return table(b.head, b.rows.map((r) => r.map((c) => inline(c, true))));
   };
@@ -26,6 +28,19 @@ export function diagramRows({ boxes, arrows }: Diagram): Text[][] {
     const uses = arrows.filter((a) => a.from === i);
     return uses.length ? [[[name(i)], uses.flatMap((a, n) => [...(n ? [', '] : []), ...(a.next ? ['then '] : []), name(a.to), ...(a.count > 1 ? [` (${a.count})`] : [])])]] : [];
   });
+}
+
+/** Bars made of text, because GitHub's own charts have no room for long file names. */
+function bars(list: Bar[], total: number | undefined, inline: (t: Text) => string): string {
+  const most = Math.max(...list.map((b) => b.lines));
+  const draw = (lines: number) => {
+    const halves = Math.max(1, Math.round((lines / most) * 40));
+    return '█'.repeat(halves >> 1) + (halves % 2 ? '▌' : '');
+  };
+  return table([list[0].file ? 'File' : 'Folder', 'Lines', ...(total ? ['Share'] : []), 'Size'], list.map((b) => [
+    inline([b.file ? { file: b.file } : b.group || b.name === 'Main folder' ? b.name : { code: b.name }]),
+    b.lines.toLocaleString('en'), ...(total ? [share(b.lines, total)] : []), draw(b.lines),
+  ]));
 }
 
 const table = (head: string[], rows: string[][]) => [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');

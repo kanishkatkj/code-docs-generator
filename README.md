@@ -20,7 +20,11 @@ Every route also has a diagram of what can happen during a request. This is a lo
 
 ![A login request passing its checks one by one, then the functions and database tables it can use](screenshots/request.jpg)
 
-The overview shows how the most connected files use each other:
+The overview shows where most of the code is:
+
+![Bars for the lines of code in each folder and in the 10 longest files](screenshots/sizes.jpg)
+
+How the most connected files use each other:
 
 ![A diagram of 14 files, with arrows from each file to the ones it uses](screenshots/diagram.jpg)
 
@@ -33,7 +37,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 ## What works now
 
 - Add a project from a public GitHub link or a ZIP file
-- Get an overview with tables of its routes, settings, packages, most used files and database tables, and up to four diagrams. You can download it as a Markdown file, and GitHub shows the diagrams as pictures
+- Get an overview with tables of its routes, settings, packages, most used files and database tables, a chart of where most of the code is, and up to four diagrams. You can download it as a Markdown file, and GitHub shows the diagrams as pictures
 - See its routes, and what a request passes through before it gets there, like a login check
 - Follow a request step by step: its checks, the function that answers it, and the other functions and tables it can use
 - See its settings, packages and files, with the most used files first
@@ -154,7 +158,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 ## Where things are
 
 - `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app, `steps.ts` finds what a request can use, and `tables.ts` follows the SQL files
-- `server/src/documents`: the overview, its diagrams, and turning it into Markdown
+- `server/src/documents`: the overview, its chart and diagrams, and turning it into Markdown
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
 - `server/src/secrets.ts`: hiding passwords and keys

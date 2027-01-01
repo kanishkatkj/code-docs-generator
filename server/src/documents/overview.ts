@@ -1,6 +1,7 @@
 import { fileRows, plural, settingRows, sharedSteps } from '../map/lists.ts';
 import type { CodeMap, Guard } from '../map/types.ts';
 import { exampleRoute, followRequest } from './request.ts';
+import { fileSizes, folderSizes, share, sumOf, type Bar } from './sizes.ts';
 import { fileDiagram, folderDiagram, tableDiagram, type Diagram } from './diagram.ts';
 
 /** A piece of a sentence: normal text, a name from the code, or a place in it that can be opened. */
@@ -11,6 +12,8 @@ export type Block =
   | { kind: 'text'; text: Text }
   | { kind: 'list'; items: Text[] }
   | { kind: 'table'; head: string[]; rows: Text[][] }
+  /** `total` is what the shares are of. Without it, no shares are shown. */
+  | { kind: 'bars'; title: string; bars: Bar[]; total?: number }
   | { kind: 'diagram'; diagram: Diagram; title: string; /** For the list below it. */ head: [string, string] };
 
 /** A document that can be shown on the page or turned into Markdown, with the same content in both. */
@@ -35,7 +38,7 @@ const text = (...pieces: Text): Block => ({ kind: 'text', text: pieces });
 
 /** An overview of a project, made only from the code map. There is no AI in it, and it says what it doesn't know. */
 export function overview({ name, repo, commit, map, skipped = [] }: Source): Document {
-  const sections = [atAGlance(map), connections(map), mostUsed(map), routes(map), oneRequest(map), tables(map), settings(map), packages(map), missing(map, skipped)];
+  const sections = [atAGlance(map), sizes(map), connections(map), mostUsed(map), routes(map), oneRequest(map), tables(map), settings(map), packages(map), missing(map, skipped)];
   return {
     title: `${name}: overview`,
     ...(repo && commit && { source: { repo, commit } }),
@@ -56,6 +59,22 @@ function atAGlance(map: CodeMap) {
     ['Packages', String(packageNames(map).length)],
   ].map((row) => row.map((cell) => [cell]));
   return { title: 'At a glance', blocks: [{ kind: 'table', head: ['What', 'How many'], rows } as Block] };
+}
+
+function sizes(map: CodeMap) {
+  const folders = folderSizes(map);
+  const files = fileSizes(map);
+  const blocks: Block[] = [];
+  if (folders.length > 1) blocks.push(
+    text('Only JavaScript and TypeScript are counted, with empty lines and comments. Each folder counts the files directly in it, not the ones in folders inside it.'),
+    { kind: 'bars', title: 'Lines of code in each folder', bars: folders, total: sumOf(map.files) });
+  if (files.length > 2) {
+    const code = map.files.filter((f) => !f.test);
+    blocks.push(
+      text(files.length < code.length ? `The ${files.length} longest files, out of ${code.length}. Together they hold ${share(sumOf(files), sumOf(code))} of the code without tests.` : 'All files without tests, the longest first.'),
+      { kind: 'bars', title: 'Lines of code in the longest files', bars: files });
+  }
+  return blocks.length ? { title: 'Where most of the code is', blocks } : undefined;
 }
 
 /** Says how many arrows a diagram doesn't show. */

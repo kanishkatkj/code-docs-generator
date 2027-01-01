@@ -13,6 +13,34 @@ Made from the code itself, version `1942cd1`, without AI.
 | Settings | 17 |
 | Packages | 24 |
 
+## Where most of the code is
+
+Only JavaScript and TypeScript are counted, with empty lines and comments. Each folder counts the files directly in it, not the ones in folders inside it.
+
+| Folder | Lines | Share | Size |
+| --- | --- | --- | --- |
+| `server/src` | 4,858 | 41% | ████████████████████ |
+| `web/src` | 3,396 | 29% | ██████████████ |
+| `server/eval` | 1,072 | 9% | ████▌ |
+| `server` | 65 | under 1% | ▌ |
+| `web` | 36 | under 1% | ▌ |
+| All tests, 19 files | 2,332 | 20% | █████████▌ |
+
+The 10 longest files, out of 81. Together they hold 32% of the code without tests.
+
+| File | Lines | Size |
+| --- | --- | --- |
+| [`server/src/quizzes.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/quizzes.ts) | 443 | ████████████████████ |
+| [`server/src/answer.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/answer.ts) | 422 | ███████████████████ |
+| [`web/src/QuizPage.tsx`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/web/src/QuizPage.tsx) | 321 | ██████████████▌ |
+| [`server/src/compare.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/compare.ts) | 289 | █████████████ |
+| [`server/src/syllabus.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/syllabus.ts) | 288 | █████████████ |
+| [`web/src/api.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/web/src/api.ts) | 287 | █████████████ |
+| [`web/src/SyllabusPage.tsx`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/web/src/SyllabusPage.tsx) | 265 | ████████████ |
+| [`server/src/sources.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/sources.ts) | 244 | ███████████ |
+| [`server/src/auth.ts`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/server/src/auth.ts) | 240 | ███████████ |
+| [`web/src/Shelves.tsx`](https://github.com/kanishkatkj/knowledge-assistant/blob/1942cd17be4a8c20eb1f46ed56cff478c301f953/web/src/Shelves.tsx) | 239 | ███████████ |
+
 ## How it fits together
 
 Each arrow goes from a folder to one that it uses, with the number of connections between their files if there is more than one. Tests and connections that only share types are left out.

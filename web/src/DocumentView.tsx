@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { diagramRows, toMarkdown } from '../../server/src/documents/markdown.ts';
 import { overview, type Block, type Text } from '../../server/src/documents/overview.ts';
+import { share } from '../../server/src/documents/sizes.ts';
 import type { Project } from './api.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { Place, type Open } from './ProjectPage.tsx';
@@ -38,6 +39,7 @@ export function DocumentView({ project, open }: { project: Project; open: Open }
 export function BlockView({ block, open }: { block: Block; open: Open }) {
   if (block.kind === 'text') return <p><Pieces text={block.text} open={open} /></p>;
   if (block.kind === 'list') return <ul>{block.items.map((t, i) => <li key={i}><Pieces text={t} open={open} /></li>)}</ul>;
+  if (block.kind === 'bars') return <Bars {...block} open={open} />;
   if (block.kind === 'table') return <Table {...block} open={open} />;
   return (
     <>
@@ -47,6 +49,22 @@ export function BlockView({ block, open }: { block: Block; open: Open }) {
         <Table head={block.head} rows={diagramRows(block.diagram)} open={open} />
       </details>
     </>
+  );
+}
+
+/** Every bar has its number next to it, so nothing has to be read from the length alone. */
+function Bars({ title, bars, total, open }: Extract<Block, { kind: 'bars' }> & { open: Open }) {
+  const most = Math.max(...bars.map((b) => b.lines));
+  return (
+    <ul className="bars" aria-label={title}>
+      {bars.map((b) => (
+        <li key={b.name} className={b.group}>
+          <span>{b.file ? <Place file={b.file} open={open} /> : b.group || b.name === 'Main folder' ? b.name : <code>{b.name}</code>}</span>
+          <span className="bar" aria-hidden="true"><span style={{ width: `${(b.lines / most) * 100}%` }} /></span>
+          <span className="amount">{b.lines.toLocaleString('en')} {b.lines === 1 ? 'line' : 'lines'}{total && <i> {share(b.lines, total)}</i>}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
