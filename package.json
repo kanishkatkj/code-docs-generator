@@ -10,5 +10,6 @@
     "map": "npm run -s map -w server --",
     "test": "npm test --workspaces",
     "typecheck": "tsc -p server && tsc -p web"
-  }
+  },
+  "overrides": { "cmake-js": { "tar": "^8.2.4" } }
 }

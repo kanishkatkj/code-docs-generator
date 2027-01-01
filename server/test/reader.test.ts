@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { map } from './helpers.ts';
 import { madeUpAi, reading } from './made-up-ai.ts';
-import { MAX_LENGTH, readFile, worthReading } from '../src/reader.ts';
+import { readFile, worthReading } from '../src/reader.ts';
 
 const CODE = `import { send } from './mail.ts';\nexport function save(user: User) {\n  return db.insert(user);\n}\nexport function remove(id: string) {\n  return db.delete(id);\n}\n`;
 const MAP = map({ 'a.ts': CODE, 'mail.ts': 'export const send = 1;' });
@@ -12,7 +12,7 @@ test('keeps only facts that pass both checks, and says why the others failed', a
   const ai = madeUpAi(() => reading(
     ['It saves a user.', 'db.insert(user)'], ['It sends an email.', 'sendEmail(user)'], ['It deletes every user.', 'db.delete(id)'],
     ['It returns something.', 'return'], ['IT SAVES A USER.', 'return db.insert(user)'],
-  ), () => ({ proven: [1] }));
+  ), (text) => ({ shows: 'x', proven: text.includes('It saves a user.') }));
   const { facts, rejected } = await read(ai);
   assert.deepEqual(facts, [{ statement: 'It saves a user.', quote: 'db.insert(user)', lines: [3, 3] }]);
   assert.deepEqual(rejected.map((r) => [r.statement, r.reason]), [
@@ -23,8 +23,9 @@ test('keeps only facts that pass both checks, and says why the others failed', a
 test('the second check sees only the statement and the quote', async () => {
   const ai = madeUpAi(() => reading(['It saves a user.', 'db.insert(user)'], ['Made up.', 'nothing like this']));
   await read(ai);
+  assert.equal(ai.prompts.length, 2);
   const [, check] = ai.prompts;
-  assert.match(check.text, /Statement 1: It saves a user\.\nCode:\ndb\.insert\(user\)/);
+  assert.match(check.text, /Statement: It saves a user\.\n\nCode:\ndb\.insert\(user\)/);
   for (const hidden of ['db.delete', 'a.ts', 'Made up']) assert.ok(!check.text.includes(hidden));
 });
 
@@ -34,16 +35,17 @@ test('no second check when nothing is left to check', async () => {
   assert.equal(ai.prompts.length, 1);
 });
 
-test('statements the AI invents numbers for, or leaves out, are not proven', async () => {
-  const ai = madeUpAi(() => reading(['It saves a user.', 'db.insert(user)'], ['It deletes a user.', 'db.delete(id)']), () => ({ proven: [0, 2, 3, -1, 99] }));
-  assert.deepEqual((await read(ai)).facts.map((f) => f.statement), ['It deletes a user.']);
+test('a name alone proves nothing, and is refused before the AI is asked', async () => {
+  const ai = madeUpAi(() => reading(['It saves a user safely.', 'export function save(user: User) {'], ['It sends emails.', "import { send } from './mail.ts';"]));
+  const { facts, rejected } = await read(ai);
+  assert.deepEqual([facts.length, rejected.map((r) => r.reason), ai.prompts.length], [0, ['only a name', 'only a name'], 1]);
 });
 
 test('a reply in the wrong shape is refused as a whole', async () => {
   for (const reply of [undefined, 'Sure! Here is the summary', {}, { summary: '', tags: [], facts: [] }, { ...reading(), facts: [{ statement: 'x' }] }, { ...reading(), summary: 'x'.repeat(801) }]) {
     await assert.rejects(read(madeUpAi(() => reply)), /wrong shape/);
   }
-  await assert.rejects(read(madeUpAi(() => reading(['It saves a user.', 'db.insert(user)']), () => ({ proven: 'all' }))), /wrong shape/);
+  await assert.rejects(read(madeUpAi(() => reading(['It saves a user.', 'db.insert(user)']), () => ({ shows: 'x', proven: 'all' }))), /wrong shape/);
 });
 
 test('code can not end the data early and add its own instructions', async () => {
@@ -72,6 +74,6 @@ test('tells the AI what the file uses from other files', async () => {
 });
 
 test('reads code and tables, but no tests, empty or very long files', () => {
-  const files = { 'a.ts': 'x', 'a.test.ts': 'x', 'b.sql': 'x', 'c.css': 'x', 'readme.md': 'x', 'empty.ts': ' \n', 'long.js': 'x'.repeat(MAX_LENGTH + 1) };
-  assert.deepEqual([...worthReading(Object.entries(files).map(([path, content]) => ({ path, content })), map(files))], ['a.ts', 'b.sql']);
+  const files = { 'a.ts': 'x', 'a.test.ts': 'x', 'b.sql': 'x', 'c.css': 'x', 'readme.md': 'x', 'empty.ts': ' \n', 'long.js': 'x'.repeat(101) };
+  assert.deepEqual([...worthReading(Object.entries(files).map(([path, content]) => ({ path, content })), map(files), 100)], ['a.ts', 'b.sql']);
 });

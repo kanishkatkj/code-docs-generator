@@ -25,7 +25,7 @@ await migrate(db);
 const cleanUp = () => removeOldGuests(db).catch((err) => console.error('Old guests could not be deleted:', err));
 await cleanUp();
 setInterval(cleanUp, 60 * 60_000).unref();
-const ai = chooseAi();
+const ai = chooseAi(env.AI_MODEL);
 const jobs = ai && await startJobs(db, ai);
 
 const port = Number(production ? required('PORT') : (env.PORT ?? 3001));

@@ -23,6 +23,23 @@ export interface Project extends ProjectInfo {
   map: CodeMap;
 }
 
+/** How many files the AI has read. */
+export interface Progress {
+  available: boolean;
+  new: number;
+  waiting: number;
+  done: number;
+  failed: number;
+  leftOut: number;
+}
+
+export interface Explained {
+  file: string;
+  summary: string;
+  tags: string[];
+  facts: { id: string; statement: string; lines: [number, number]; quote: string }[];
+}
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -59,6 +76,9 @@ export const api = {
   projects: () => call<ProjectInfo[]>('/projects'),
   project: (id: string) => call<Project>(`/projects/${id}`),
   file: (id: string, path: string) => call<{ content: string }>(`/projects/${id}/file?${new URLSearchParams({ path })}`),
+  progress: (id: string) => call<Progress>(`/projects/${id}/progress`),
+  explain: (id: string) => call<Progress>(`/projects/${id}/read`, { method: 'POST' }),
+  facts: (id: string) => call<Explained[]>(`/projects/${id}/facts`),
   addLink: (link: string) => post<Project>('/projects/github', { link }),
   /** A folder is packed into a ZIP first. */
   addFile: (kind: 'zip' | 'folder', file: Blob, name: string) => {

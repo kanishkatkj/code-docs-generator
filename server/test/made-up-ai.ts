@@ -6,6 +6,7 @@ type Answer = (text: string, signal: AbortSignal) => unknown;
 export function madeUpAi(read: Answer, check: Answer = allProven) {
   const prompts: Prompt<unknown>[] = [];
   const ai: Ai = {
+    maxLength: 100_000, atOnce: 4,
     ask: async (prompt, signal) => {
       prompts.push(prompt);
       return { value: await (prompt.purpose === 'read' ? read : check)(prompt.text, signal), model: 'made-up', inputTokens: prompt.text.length, outputTokens: 10 };
@@ -15,6 +16,6 @@ export function madeUpAi(read: Answer, check: Answer = allProven) {
 }
 
 /** Agrees with every statement it is asked about. */
-export const allProven: Answer = (text) => ({ proven: [...text.matchAll(/^Statement (\d+):/gm)].map((m) => Number(m[1])) });
+export const allProven: Answer = () => ({ shows: 'It does this.', proven: true });
 
 export const reading = (...facts: [statement: string, quote: string][]) => ({ summary: 'A file.', tags: ['Code'], facts: facts.map(([statement, quote]) => ({ statement, quote })) });

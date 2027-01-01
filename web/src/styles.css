@@ -193,3 +193,14 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .diagram .uses { stroke-dasharray: 5 5; }
 .diagram marker path { fill: var(--soft); }
 .diagram .count rect { fill: var(--sheet); }
+.explained { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.explained section:not(.add) { display: grid; gap: 10px; }
+.explained h2 { font-size: 19px; }
+.explained h2 .link { font-weight: 700; }
+.facts { max-width: 80ch; }
+.facts li { padding: 7px 0; border-top: 1px solid var(--rule); }
+.facts .link { white-space: nowrap; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags li { background: var(--sheet); border-radius: 5px; padding: 2px 9px; font-size: 14px; color: var(--soft); }
+.reading { display: grid; gap: 8px; max-width: 480px; }
+.reading progress { width: 100%; height: 12px; accent-color: var(--link); }

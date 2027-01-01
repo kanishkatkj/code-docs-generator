@@ -8,7 +8,7 @@ The rule I'm building it around: it should never say something about the code th
 
 **This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. From that map it makes its first document, a project overview with tables and diagrams. Here's the one for my knowledge assistant, [on GitHub](examples/knowledge-assistant.md) and [as a PDF](examples/knowledge-assistant.pdf).
 
-It doesn't explain code in words yet. The part that will check what an AI says about the code is built, but no AI is connected to it so far.
+An AI can also describe each file in words, with facts that link to the lines they come from. It's a free model that runs on your own computer, so the code isn't sent to anyone. It doesn't write whole reports yet.
 
 ![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
 
@@ -43,6 +43,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - See its routes, and what a request passes through before it gets there, like a login check
 - Follow a request step by step: its checks, the function that answers it, and the other functions and tables it can use
 - See its settings, packages and files, with the most used files first
+- Let an AI describe each file, with facts that were checked against the code
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
@@ -82,16 +83,26 @@ On my knowledge assistant, the map has the same 56 routes as the running app.
 
 ## Checking what an AI says
 
-An AI will describe each file and list facts about it. Every fact needs a quote from the code, and has to pass two checks:
+An AI describes each file and lists facts about it. Every fact needs a quote from the code, and has to pass two checks:
 
-1. The quote must be in the file, character for character. Normal code does this check, so a made-up quote can't get through. Quotes that are only a comment don't count, because comments can be wrong.
-2. A second AI call sees only the statement and the quote, and decides if the quote really proves it.
+1. The quote must be in the file, character for character. Only the spacing may differ. Normal code does this check, so a made-up quote can't get through. Quotes that are only a comment don't count, because comments can be wrong. An import or the first line of a function doesn't count either, because a name can promise anything.
+2. A second AI call sees only one statement and its quote, and decides if the quote really proves it.
 
 Facts that fail are kept apart with the reason, so I can measure how often it happens.
 
-I tried the first check on the code of my knowledge assistant, with quotes I had a script make up. Of 13,782 quotes with a small change, like one wrong letter, it let none through. Of 3,463 real ones it accepted 3,194, all with the right lines. The rest were only comments, or text that appears in several places.
+I tried the first version of the first check, which didn't allow other spacing yet, on the code of my knowledge assistant, with quotes I had a script make up. Of 13,782 quotes with a small change, like one wrong letter, it let none through. Of 3,463 real ones it accepted 3,194, all with the right lines. The rest were only comments, or text that appears in several places.
 
-That says nothing yet about the second check. A true quote can still come with a wrong statement, and how often that gets through depends on the AI. So far I've only tested with a stand-in that gives fixed answers.
+A real quote can still come with a wrong statement. To see how often, I let the AI (Qwen3 4B, a small model) read 16 files of an open-source app that wasn't used for tuning, and compared every fact that passed with the code:
+
+| | Facts |
+|---|---|
+| Passed both checks | 63 |
+| True | **59** |
+| Wrong or misleading | 4 |
+
+Of the 59 true ones, 6 said a little more than their lines show. The checks refused 18 others, and some of those were true. One of the 4 mistakes: it said tokens are blacklisted by default, when the line says `default: false`. So the facts are a good start, but open the lines when it matters. The summaries aren't checked at all, and the page says so.
+
+Asking about one statement at a time made a big difference. When the AI got all statements of a file in one list, it mostly accepted or refused all of them together.
 
 Files are read in the background by a queue in the database. I stopped the server by force in the middle of 5 files. After a restart, all 5 were finished within 40 seconds, and nothing was saved twice.
 
@@ -132,6 +143,8 @@ And this saves the overview as a file:
 npm run -s map -- path/to/a/project --overview > overview.md
 ```
 
+For the descriptions in words, you need a model file. I use [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/Qwen3-4B-Q4_K_M.gguf) (2.5 GB). It needs a graphics card with about 6 GB of memory, or a lot of patience. Copy `.env.example` to `.env`, set `AI_MODEL` to where the file is, and start the app again. On my laptop (RTX 4060), a file takes about 10 seconds.
+
 If you also want the "Continue with GitHub" button, you need a GitHub App. It's free:
 
 1. [Create one](https://github.com/settings/apps/new). For the homepage use `http://localhost:3001`, and for the callback URL `http://localhost:3001/api/auth/github/callback`.
@@ -152,12 +165,12 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 - The PDF has no letters for some languages, like Chinese or Arabic. It puts a ? in their place and says so.
 - Private repos only work as a folder or ZIP.
 - A forgotten password can't be reset yet.
-- No AI is connected yet, so the web page doesn't show summaries or facts.
+- The AI is a small model. It finds nothing to say about some files, and leaves out files with over 40,000 characters.
 - It isn't online yet.
 
 ## What's next
 
-1. Connecting a real AI, and checking by hand how many of its statements are true.
+1. A summary of the whole project, made from the checked facts.
 2. The other documents: a README, a long technical paper, a handover guide, and reports that first ask who they're for, like a child, a salesperson or a developer. Their tables and diagrams will come from the map too, not from the AI.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
@@ -175,6 +188,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/auth.ts`: accounts, guests and signing in with GitHub
 - `server/src/projects.ts`: saving, listing and deleting projects
 - `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it
+- `server/src/local-ai.ts`: running the AI model. `server/eval/read.ts` prints what it says about a project, to check by hand
 - `server/src/reader.ts`: reading a file with an AI and checking its facts
 - `server/src/jobs.ts`: the background queue
 - `server/src/db.ts`, `server/migrations`: the database and its tables

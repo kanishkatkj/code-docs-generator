@@ -9,7 +9,7 @@ import { db, running, startServer } from './server.ts';
 
 // One queue for all tests here. Each test sets how the AI behaves.
 let current: Ai;
-const jobs = await startJobs(db, { ask: (p, s) => current.ask(p, s) }, { retryDelay: 0 });
+const jobs = await startJobs(db, { maxLength: 100_000, atOnce: 4, ask: (p, s) => current.ask(p, s) }, { retryDelay: 0 });
 running.push(jobs);
 
 const FILES = { 'src/save.ts': 'export const save = () => db.insert(user);', 'src/remove.ts': 'export const remove = () => db.delete(user);', 'src/save.test.ts': 'save();', 'tables.sql': 'CREATE TABLE users (id int);', 'readme.md': '# Hi' };

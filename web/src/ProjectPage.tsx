@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, messageOf, type CodeMap, type Project } from './api.ts';
 import { requestBlocks } from '../../server/src/documents/overview.ts';
 import { BlockView, DocumentView } from './DocumentView.tsx';
+import { Explained } from './Explained.tsx';
 import { FilePanel } from './FilePanel.tsx';
 import { fileRows, matches, plural, settingRows, sharedSteps } from './view.ts';
 
@@ -40,7 +41,7 @@ function Explorer({ project }: { project: Project }) {
   const packages = Object.keys(map.packages).filter((p) => !p.startsWith('node:'));
   const missing = map.problems.length + project.skipped.length + project.hidden.length;
   const views = [
-    ['overview', 'Overview', undefined], ['routes', 'Routes', map.routes.length], ['files', 'Files', map.files.length], ['settings', 'Settings', settings.length],
+    ['overview', 'Overview', undefined], ['explained', 'In words', undefined], ['routes', 'Routes', map.routes.length], ['files', 'Files', map.files.length], ['settings', 'Settings', settings.length],
     ['packages', 'Packages', packages.length], ['missing', "What's missing", missing],
   ] as const;
   const view = views.find((v) => v[0] === params.get('view'))?.[0] ?? 'overview';
@@ -71,6 +72,7 @@ function Explorer({ project }: { project: Project }) {
         </nav>
         {view !== 'missing' && view !== 'overview' && !route && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
         {view === 'overview' && <DocumentView project={project} open={open} />}
+        {view === 'explained' && <Explained id={project.id} search={search} open={open} />}
         {route && <Request map={map} route={route} open={open} />}
         {view === 'routes' && !route && <Routes map={map} search={search} open={open} selected={file && lines && `${file}:${lines[0]}`} />}
         {view === 'files' && <Files map={map} search={search} open={open} selected={file} />}
