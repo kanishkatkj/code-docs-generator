@@ -11,6 +11,8 @@ export type Text = Piece[];
 export type Block =
   | { kind: 'text'; text: Text }
   | { kind: 'list'; items: Text[] }
+  /** Commands to copy, one on each line. */
+  | { kind: 'code'; text: string }
   /** A heading inside a section. */
   | { kind: 'heading'; title: string }
   /** Links to these sections. */
@@ -29,7 +31,9 @@ export interface Document {
   /** For links to the code on GitHub. */
   source?: { repo: string; commit: string };
   intro: Text;
-  sections: { title: string; blocks: Block[] }[];
+  sections: { title: string; blocks: Block[]; /** Only for the page, if the document is `clean`. */ aside?: boolean }[];
+  /** Saved files have no introduction, source numbers or `aside` sections, because they go into the project itself. */
+  clean?: boolean;
   /** For readers who like bigger letters. */
   large?: boolean;
 }
@@ -40,6 +44,16 @@ export interface Source {
   commit?: string | null;
   map: CodeMap;
   skipped?: { file: string; reason: string }[];
+}
+
+/** The document as it is saved in a file. */
+export function forFile(doc: Document): Document {
+  if (!doc.clean) return doc;
+  const isNote = (p?: Piece) => typeof p === 'object' && 'file' in p && !!p.note;
+  // The space in front of a number goes too.
+  const without = (t: Text): Text => t.filter((p, i) => !isNote(p) && !(p === ' ' && isNote(t[i + 1])));
+  const block = (b: Block): Block => (b.kind === 'text' ? { ...b, text: without(b.text) } : b.kind === 'list' ? { ...b, items: b.items.map(without) } : b);
+  return { ...doc, intro: [], sections: doc.sections.filter((s) => !s.aside).map((s) => ({ ...s, blocks: s.blocks.map(block) })) };
 }
 
 const MOST_USED = 10;

@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { MAX_ABOUT, READERS, type Kind, type Reader } from '../../server/src/documents/readers.ts';
+import { hasReader, MAX_ABOUT, READERS, type Kind, type Reader } from '../../server/src/documents/readers.ts';
 import { readerName, report } from '../../server/src/documents/report.ts';
 import { api, messageOf, type Progress, type Project, type SavedDocument } from './api.ts';
 import { DocumentView } from './DocumentView.tsx';
 import type { Open } from './ProjectPage.tsx';
 
-const LENGTHS: [Kind, string, string][] = [['summary', 'Summary', 'A few sentences'], ['report', 'Report', 'Several parts, with tables and pictures that fit the reader'], ['paper', 'Technical paper', 'The long version, with an abstract, numbered figures and tables, and sources']];
-const nameOf = (d: SavedDocument) => d.kind === 'paper' ? 'Technical paper' : `${d.kind === 'summary' ? 'Summary' : 'Report'} for ${readerName(d).replace(/^(A|An|Someone)\b/, (w) => w.toLowerCase())}`;
+const DOCUMENTS: Record<Kind, { name: string; detail: string; button: string; note?: string }> = {
+  summary: { name: 'Summary', detail: 'A few sentences', button: 'Write the summary' },
+  report: { name: 'Report', detail: 'Several parts, with tables and pictures that fit the reader', button: 'Write the report' },
+  paper: { name: 'Technical paper', detail: 'The long version, with an abstract, numbered figures and tables, and sources', button: 'Write the paper', note: "A paper is written for someone technical who doesn't know the project, like a teacher or a reviewer." },
+  readme: { name: 'README', detail: 'The first page of a project on GitHub: what it does and how to run it', button: 'Write the README', note: 'The commands come from your package.json and are never made up. Download it as Markdown, read it, and save it as README.md in your project.' },
+  architecture: { name: 'Architecture overview', detail: 'The main parts, how they connect, and what happens during a request', button: 'Write the overview', note: 'It is written for developers who need to understand how the program is built.' },
+  handover: { name: 'Handover guide', detail: 'For someone who takes over the work', button: 'Write the guide', note: "It ends with questions that only you can answer, like who owns an account. The app doesn't guess those." },
+};
+const nameOf = (d: SavedDocument) => !hasReader(d.kind) ? DOCUMENTS[d.kind].name : `${DOCUMENTS[d.kind].name} for ${readerName(d).replace(/^(A|An|Someone)\b/, (w) => w.toLowerCase())}`;
 
-/** Summaries, reports and papers. First it asks which one, and who it is for. */
+/** All documents the AI writes. First it asks which one, and for some of them who it is for. */
 export function Reports({ project, selected, select, open }: { project: Project; selected?: string; select: (id?: string) => void; open: Open }) {
   const [list, setList] = useState<SavedDocument[]>();
   const [progress, setProgress] = useState<Progress>();
@@ -53,18 +60,18 @@ export function Reports({ project, selected, select, open }: { project: Project;
   if (selected) {
     return (
       <div className="reports">
-        <p><Link to="?view=reports">All reports</Link></p>
+        <p><Link to="?view=reports">All documents</Link></p>
         {error}
-        {current ? <Shown key={current.id} project={project} document={current} open={open} again={() => write(current)} remove={() => remove(current.id)} /> : <p>This report doesn't exist anymore.</p>}
+        {current ? <Shown key={current.id} project={project} document={current} open={open} again={() => write(current)} remove={() => remove(current.id)} /> : <p>This document doesn't exist anymore.</p>}
       </div>
     );
   }
   return (
     <div className="reports">
       {error}
-      {!progress.available ? <p>No AI is set up on this server, so it can't write reports. The overview works without one.</p>
-        : progress.waiting > 0 ? <p role="status">The AI is still reading the files. You can ask for a report when it's finished.</p>
-        : !progress.done ? <p>Reports are made from facts about your code, so the AI has to read it first. <Link to="?view=explained">Start that under “In words”</Link>.</p>
+      {!progress.available ? <p>No AI is set up on this server, so it can't write documents. The overview works without one.</p>
+        : progress.waiting > 0 ? <p role="status">The AI is still reading the files. You can ask for a document when it's finished.</p>
+        : !progress.done ? <p>These documents are made from facts about your code, so the AI has to read it first. <Link to="?view=explained">Start that under “In words”</Link>.</p>
         : <Ask write={write} />}
       {list.length > 0 && (
         <section>
@@ -92,12 +99,12 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
   return (
     <form className="ask" onSubmit={send}>
       <fieldset>
-        <legend>How long?</legend>
+        <legend>What do you need?</legend>
         <div className="choices">
-          {LENGTHS.map(([k, name, detail]) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><span><b>{name}</b> {detail}</span></label>)}
+          {(Object.keys(DOCUMENTS) as Kind[]).map((k) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><span><b>{DOCUMENTS[k].name}</b> {DOCUMENTS[k].detail}</span></label>)}
         </div>
       </fieldset>
-      {kind === 'paper' ? <p>A paper is written for someone technical who doesn't know the project, like a teacher or a reviewer.</p> : (
+      {!hasReader(kind) ? <p>{DOCUMENTS[kind].note}</p> : (
         <fieldset>
           <legend>Who is it for?</legend>
           <div className="choices">
@@ -113,7 +120,7 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
           )}
         </fieldset>
       )}
-      <div><button className="button" disabled={sending}>{{ summary: 'Write the summary', report: 'Write the report', paper: 'Write the paper' }[kind]}</button></div>
+      <div><button className="button" disabled={sending}>{DOCUMENTS[kind].button}</button></div>
     </form>
   );
 }
@@ -121,13 +128,13 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
 function Shown({ project, document: d, open, again, remove }: { project: Project; document: SavedDocument; open: Open; again: () => void; remove: () => void }) {
   const doc = useMemo(() => d.content && report(project, d, d.content), [project, d.content]);
   const actions = <p className="actions"><button className="link" onClick={again}>Write it again</button> <button className="link" onClick={remove}>Delete it</button></p>;
-  if (d.status === 'waiting') return <><h2>{nameOf(d)}</h2><p role="status">This is being written, and every sentence is checked. It usually takes {d.kind === 'paper' ? 'a few minutes' : 'less than a minute'}. You can leave this page in the meantime.</p></>;
+  if (d.status === 'waiting') return <><h2>{nameOf(d)}</h2><p role="status">This is being written, and every sentence is checked. It usually takes {hasReader(d.kind) ? 'less than a minute' : 'a few minutes'}. You can leave this page in the meantime.</p></>;
   if (!doc) return <><h2>{nameOf(d)}</h2><p>This could not be written.</p>{actions}</>;
   return (
     <>
       <h2>{nameOf(d)}</h2>
       {!d.content!.sections.length && <p>No sentence passed the checks, so there is no text. It can help to choose another reader, or to let the AI read more files.</p>}
-      <DocumentView doc={doc} name={`${project.name}-${d.kind}${d.kind === 'paper' ? '' : `-${d.reader}`}`} open={open} />
+      <DocumentView doc={doc} name={`${project.name}-${d.kind}${hasReader(d.kind) ? `-${d.reader}` : ''}`} open={open} />
       {actions}
     </>
   );

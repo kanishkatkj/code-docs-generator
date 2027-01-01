@@ -13,7 +13,8 @@ export function DocumentView({ doc, name, open }: { doc: Document; name: string;
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}.${ending}`;
+    // This one goes straight into a project, where it needs this name.
+    link.download = doc.clean && ending === 'md' ? 'README.md' : `${name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}.${ending}`;
     link.click();
     // The browser needs a moment to start the download.
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -35,7 +36,7 @@ export function DocumentView({ doc, name, open }: { doc: Document; name: string;
   return (
     <article className={doc.large ? 'document large' : 'document'}>
       <div className="document-head">
-        <p><Pieces text={doc.intro} open={open} /> Both files have the same content. The Markdown one is for GitHub, which can show its diagrams.</p>
+        <p><Pieces text={doc.intro} open={open} /> {doc.clean ? 'The Markdown file is the one for your project.' : 'Both files have the same content. The Markdown one is for GitHub, which can show its diagrams.'}</p>
         <div className="downloads">
           <button className="button" disabled={pdf === 'making'} onClick={savePdf}>{pdf === 'making' ? 'Making the PDF…' : 'Download as PDF'}</button>
           <button className="button plain" onClick={() => save(new Blob([toMarkdown(doc)], { type: 'text/markdown' }), 'md')}>Download as Markdown</button>
@@ -58,6 +59,7 @@ export function BlockView({ block, open }: { block: Block; open: Open }) {
 }
 
 function Content({ block, open }: { block: Block; open: Open }) {
+  if (block.kind === 'code') return <pre className="scroll commands" tabIndex={0}>{block.text}</pre>;
   if (block.kind === 'heading') return <h3>{block.title}</h3>;
   if (block.kind === 'contents') return <ul className="contents">{block.titles.map((t) => <li key={t}><a href={`#${encodeURIComponent(anchor(t))}`}>{t}</a></li>)}</ul>;
   if (block.kind === 'text') return <p><Pieces text={block.text} open={open} /></p>;

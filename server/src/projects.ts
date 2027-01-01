@@ -4,7 +4,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
 import type { Db, Queries } from './db.ts';
-import { KINDS, MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
+import { hasReader, KINDS, MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
 import { downloadRepo, parseLink } from './github.ts';
 import type { Jobs } from './jobs.ts';
 import type { CodeMap } from './map/index.ts';
@@ -59,7 +59,7 @@ export interface Progress {
   leftOut: number;
 }
 
-/** A summary, report or paper. */
+/** A document about the whole project. */
 export interface SavedDocument {
   id: string;
   kind: Kind;
@@ -211,7 +211,7 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
     const order = Order.safeParse(req.body);
     if (!order.success) throw new UserError(400, 'Choose what to write and who it is for.');
     const { kind, about } = order.data;
-    const reader = kind === 'paper' ? 'developer' : order.data.reader;
+    const reader = hasReader(kind) ? order.data.reader : 'developer';
     if (reader === 'other' && !about) throw new UserError(400, 'Describe in a few words who it is for.');
     if (!jobs) throw new UserError(503, "Writing with AI isn't set up on this server.");
     const id = await jobs.writeDocument(req.params.id, { kind, reader, about: reader === 'other' ? about : '' });

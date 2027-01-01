@@ -1,7 +1,7 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type { Diagram } from '../../server/src/documents/diagram.ts';
 import { diagramRows, placeLink, placeName } from '../../server/src/documents/markdown.ts';
-import { caption, type Block, type Document, type Text } from '../../server/src/documents/overview.ts';
+import { caption, forFile, type Block, type Document, type Text } from '../../server/src/documents/overview.ts';
 import { share } from '../../server/src/documents/sizes.ts';
 import { HEIGHT, place } from './layout.ts';
 
@@ -22,7 +22,8 @@ const LOW = 385;
 const unknown = /[^\x20-\x7e\xa0-\xff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac\u2122\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/gu;
 
 /** The same document as on the page, described for pdfmake. */
-export function toPdf(doc: Document): TDocumentDefinitions {
+export function toPdf(whole: Document): TDocumentDefinitions {
+  const doc = forFile(whole);
   let replaced = false;
   const plain = (s: string) => s.replace(/\s+/g, ' ').replace(unknown, () => { replaced = true; return '?'; });
   const inline = (text: Text): Content[] => text.map((p): Content => {
@@ -80,6 +81,7 @@ export function toPdf(doc: Document): TDocumentDefinitions {
       if (label) waiting.push({ text: plain(label), bold: true, color: SOFT, fontSize: 9, margin: [0, 4, 0, 4] });
       if (b.kind === 'heading') { add(waiting); waiting = [{ text: plain(b.title), fontSize: 12, bold: true, margin: [0, 10, 0, 4], headlineLevel: 2 }]; }
       else if (b.kind === 'contents') { add([...waiting, { toc: { numberStyle: { color: SOFT } }, margin: [0, 0, 0, 8] }]); waiting = []; }
+      else if (b.kind === 'code') { add([...waiting, { table: { widths: ['*'], body: [[{ stack: b.text.split('\n').map((l) => plain(l)), fillColor: SHEET, margin: [8, 6, 8, 6] }]] }, layout: 'noBorders', margin: [0, 2, 0, 10] }]); waiting = []; }
       else if (b.kind === 'text') waiting.push({ text: inline(b.text), margin: [0, 0, 0, 7] });
       else if (b.kind === 'list') { add([...waiting, { ul: b.items.map((t) => ({ text: inline(t), margin: [0, 0, 0, 3] })), margin: [0, 0, 0, 8] }]); waiting = []; }
       else if (b.kind === 'table') { add([...waiting, table(b.head, b.rows)]); waiting = []; }

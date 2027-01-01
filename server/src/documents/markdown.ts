@@ -1,14 +1,15 @@
 import type { Diagram } from './diagram.ts';
 import { share } from './sizes.ts';
-import { caption, type Block, type Document, type Piece, type Text } from './overview.ts';
+import { caption, forFile, type Block, type Document, type Piece, type Text } from './overview.ts';
 
 /**
  * Turns a document into Markdown for GitHub. Names in it come from other people's code,
  * so none of them may turn into a link, a picture or HTML.
  */
-export function toMarkdown(doc: Document): string {
+export function toMarkdown(whole: Document): string {
+  const doc = forFile(whole);
   const inline = (text: Text, cell = false) => {
-    const all = text.map((p) => piece(p, doc.source)).join('');
+    const all = text.map((p) => piece(p, doc.clean ? 'own' : doc.source)).join('');
     return cell ? all.replaceAll('|', '\\|') : all;
   };
   const block = (b: Block): string => {
@@ -16,6 +17,7 @@ export function toMarkdown(doc: Document): string {
     return label ? `**${plain(label)}**\n\n${content(b)}` : content(b);
   };
   const content = (b: Block): string => {
+    if (b.kind === 'code') return ['```', ...b.text.split('\n').map((l) => l.replaceAll('`', '')), '```'].join('\n');
     if (b.kind === 'heading') return `### ${plain(b.title)}`;
     if (b.kind === 'contents') return b.titles.map((t) => `- [${plain(t)}](#${anchor(t)})`).join('\n');
     if (b.kind === 'text') return inline(b.text);
@@ -24,7 +26,7 @@ export function toMarkdown(doc: Document): string {
     if (b.kind === 'diagram') return `${mermaid(b.diagram, b.title)}\n\n<details>\n<summary>All connections as text</summary>\n\n${table(b.head, diagramRows(b.diagram).map((r) => r.map((t) => inline(t, true))))}\n\n</details>`;
     return table(b.head, b.rows.map((r) => r.map((c) => inline(c, true))));
   };
-  return `${[`# ${plain(doc.title)}`, inline(doc.intro), ...doc.sections.flatMap((s) => [`## ${plain(s.title)}`, ...s.blocks.map(block)])].join('\n\n')}\n`;
+  return `${[`# ${plain(doc.title)}`, ...(doc.intro.length ? [inline(doc.intro)] : []), ...doc.sections.flatMap((s) => [`## ${plain(s.title)}`, ...s.blocks.map(block)])].join('\n\n')}\n`;
 }
 
 /** What a diagram shows, for people who can't see it. */
@@ -68,20 +70,24 @@ function code(s: string): string {
 
 type Place = Extract<Piece, { file: string }>;
 
-function piece(p: Piece, source: Document['source']): string {
+/** A document that goes into the project itself links to the files next to it, so the links never get old. */
+function piece(p: Piece, source: Document['source'] | 'own'): string {
   if (typeof p === 'string') return plain(p);
   if ('code' in p) return code(p.code);
   const label = p.note ? `\\[${p.note}\\]` : code(placeName(p));
-  return source ? `[${label}](${placeLink(p, source)})` : label;
+  return source ? `[${label}](${source === 'own' ? inProject(p) : placeLink(p, source)})` : label;
 }
 
 export const placeName = ({ file, lines, note }: Place) => (note ? `[${note}]` : lines ? `${file}:${lines[0]}` : file);
 
 /** The code on GitHub, in the version that was read. */
-export function placeLink(p: Place, source: NonNullable<Document['source']>): string {
+export const placeLink = (p: Place, source: NonNullable<Document['source']>) => `https://github.com/${source.repo}/blob/${source.commit}/${inProject(p)}`;
+
+/** Where the code is, seen from the top of the project. */
+function inProject(p: Place): string {
   const [from, to] = p.lines ?? [];
   const path = p.file.split('/').map((s) => encodeURIComponent(s).replace(/[()'*!~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
-  return `https://github.com/${source.repo}/blob/${source.commit}/${path}${from ? `#L${from}${to! > from ? `-L${to}` : ''}` : ''}`;
+  return `${path}${from ? `#L${from}${to! > from ? `-L${to}` : ''}` : ''}`;
 }
 
 /** GitHub draws this as a picture. Anything unusual in a name becomes a character code, so it can't end the label. */

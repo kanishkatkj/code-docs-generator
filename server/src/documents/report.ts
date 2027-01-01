@@ -1,6 +1,7 @@
 import { atAGlance, connections, oneRequest, packages, routes, settings, sizes, tables, text, type Document, type Source } from './overview.ts';
 import { READERS, type Kind, type Reader, type Written } from './readers.ts';
 import { folderDiagram } from './diagram.ts';
+import { architecture, handover, readme } from './guides.ts';
 import { paper } from './paper.ts';
 import { prose, sources } from './words.ts';
 import type { CodeMap } from '../map/types.ts';
@@ -18,6 +19,9 @@ export const readerName = ({ reader, about }: Pick<Order, 'reader' | 'about'>) =
 /** Puts what the AI wrote together with tables and diagrams that fit the reader. Those come from the map, so no AI can get them wrong. */
 export function report(source: Source, order: Order, written: Written): Document {
   if (order.kind === 'paper') return paper(source, written);
+  if (order.kind === 'readme') return readme(source, written);
+  if (order.kind === 'architecture') return architecture(source, written);
+  if (order.kind === 'handover') return handover(source, written);
   const { name, repo, commit, map } = source;
   const words = written.sections.map((s): Section => ({ title: s.title, blocks: [prose(s.sentences, written)] }));
   const pictures = order.kind === 'summary' ? [] : visuals(order.reader, map);

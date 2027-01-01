@@ -228,3 +228,4 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .caption { font-weight: 650; margin-top: 10px; }
 .document h3 { font-size: 19px; margin-top: 18px; }
 .document .contents { padding: 0; list-style: none; }
+.commands { margin: 12px 0; padding: 12px 14px; background: var(--sheet); border-radius: 8px; }

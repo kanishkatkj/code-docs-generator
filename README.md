@@ -10,7 +10,7 @@ The rule I'm building it around: it should never say something about the code th
 
 An AI can also describe each file in words, with facts that link to the lines they come from. It's a free model that runs on your own computer, so the code isn't sent to anyone.
 
-From those facts it writes summaries and reports. First it asks who they're for, like a developer, a salesperson, an older person or a child. The facts stay the same, and the words, length and pictures change. There's also a long technical paper, with an abstract, numbered figures and tables, and a list of sources.
+From those facts it writes summaries and reports. First it asks who they're for, like a developer, a salesperson, an older person or a child. The facts stay the same, and the words, length and pictures change. There's also a long technical paper, with an abstract, numbered figures and tables, and a list of sources. And it writes the three documents most projects need: a README, an architecture overview and a handover guide.
 
 ![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
 
@@ -48,6 +48,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - Let an AI describe each file, with facts that were checked against the code
 - Get a summary or a report of the whole project, written for the reader you choose. Each sentence has numbers that lead to the lines behind it. It can be saved as a PDF or Markdown file too
 - Get a technical paper about the project: abstract, contents, method, structure, every main folder, requests, data, rules, tests, limits and sources, with numbered figures and tables that the text refers to
+- Get a README for your project, an architecture overview, and a handover guide for whoever takes over the work
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
@@ -155,6 +156,26 @@ It isn't worded the same each time. Two earlier tries on the same app had 61 of 
 
 Most of the 7 come from a fact that was already wrong. One says that every login address checks the request body, when one of them doesn't. Another says that the log has the visitor's address, which only happens in production. Writing a paper for that app took about 3 minutes, after 8 minutes for reading its 40 files.
 
+## README, architecture and handover
+
+Most of these three comes from normal code, because a wrong command is worse than a dull sentence. The commands are the ones in `package.json`, in the order they're needed. Node's version, the settings, the packages and services like a database come from the project too. The AI only writes what the program and its parts do.
+
+- **README:** what it does, how to start it, settings, commands and addresses. The saved file has no source numbers, and its links lead to the files next to it, so it can go straight into the project.
+- **Architecture overview:** how the folders use each other, what each one does, one request step by step, the data, and which outside services it needs.
+- **Handover guide:** what to read first, where things are, how to add something with an example from the code, which rules to know, and which files to be careful with. It ends with questions only the author can answer, like who owns an account. They say "Not answered yet" instead of a guess.
+
+I let the AI write all three for the same app as above, and compared its sentences with the code:
+
+| | Sentences |
+|---|---|
+| Passed all checks | 58 |
+| True | **55** |
+| Wrong or misleading | 3 |
+
+This isn't a blind test either, because I improved how facts are chosen while looking at this app. One of the 3 says that a token is checked against the user's email, when it's the user's ID. Writing all three took about two and a half minutes.
+
+The file to read first and the files to be careful with are a rule of thumb, from how many files use each other. I haven't tested yet if the guide really helps someone new.
+
 ## Reading in the background
 
 Files are read in the background by a queue in the database. I stopped the server by force in the middle of 5 files. After a restart, all 5 were finished within 40 seconds, and nothing was saved twice.
@@ -223,8 +244,8 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 
 ## What's next
 
-1. A README, an architecture overview and a handover guide.
-2. Editing the texts, and answering questions the code can't.
+1. Editing the texts, and answering the questions the code can't.
+2. Sharing a document with a private link, and putting the app online.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
 ## Built with

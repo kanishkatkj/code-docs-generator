@@ -42,7 +42,7 @@ function Explorer({ project }: { project: Project }) {
   const packages = Object.keys(map.packages).filter((p) => !p.startsWith('node:'));
   const missing = map.problems.length + project.skipped.length + project.hidden.length;
   const views = [
-    ['overview', 'Overview', undefined], ['explained', 'In words', undefined], ['reports', 'Reports', undefined], ['routes', 'Routes', map.routes.length], ['files', 'Files', map.files.length], ['settings', 'Settings', settings.length],
+    ['overview', 'Overview', undefined], ['explained', 'In words', undefined], ['reports', 'Documents', undefined], ['routes', 'Routes', map.routes.length], ['files', 'Files', map.files.length], ['settings', 'Settings', settings.length],
     ['packages', 'Packages', packages.length], ['missing', "What's missing", missing],
   ] as const;
   const view = views.find((v) => v[0] === params.get('view'))?.[0] ?? 'overview';

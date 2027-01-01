@@ -1,3 +1,5 @@
+import type { Setup } from './setup.ts';
+
 /** Who a summary or report is for. The facts stay the same, and the words, length and pictures change. */
 export const READERS = {
   developer: { name: 'A developer', detail: 'How it works, with all tables and diagrams' },
@@ -10,9 +12,10 @@ export const READERS = {
 } as const;
 
 export type Reader = keyof typeof READERS;
-/** A paper is always written for a developer. */
-export const KINDS = ['summary', 'report', 'paper'] as const;
+export const KINDS = ['summary', 'report', 'paper', 'readme', 'architecture', 'handover'] as const;
 export type Kind = (typeof KINDS)[number];
+/** Only these ask who they are for. The others are always written for a developer. */
+export const hasReader = (kind: Kind) => kind === 'summary' || kind === 'report';
 
 export const MAX_ABOUT = 200;
 
@@ -22,7 +25,7 @@ export interface Sentence {
   sources: number[];
 }
 
-export type Part = 'abstract' | 'introduction' | 'data' | 'rules' | 'folder';
+export type Part = 'features' | 'abstract' | 'introduction' | 'data' | 'rules' | 'folder';
 
 /** What the AI wrote, after the checks. Everything needed to show it is in here. */
 export interface Written {
@@ -35,6 +38,10 @@ export interface Written {
   left: number;
   /** Only in papers: code files without a single checked fact, the longest first. */
   silent?: string[];
-  /** Only in papers: what the author wrote down to do later. */
+  /** From package.json, for documents that say how to run the project. */
+  setup?: Setup;
+  /** One checked fact for each file, for the handover guide. */
+  told?: Record<string, { statement: string; lines: [number, number] }>;
+  /** In papers and handover guides: what the author wrote down to do later. */
   notes?: { text: string; file: string; lines: [number, number] }[];
 }
