@@ -58,7 +58,7 @@ function Explorer({ project }: { project: Project }) {
       <div className="map">
         <h1>{project.name}</h1>
         <p className="origin">
-          {project.repo ? <a href={`https://github.com/${project.repo}`} target="_blank" rel="noreferrer">{project.repo}</a> : 'From a ZIP file'}
+          {project.repo ? <a href={`https://github.com/${project.repo}`} target="_blank" rel="noreferrer">{project.repo}</a> : project.origin === 'folder' ? 'From a folder' : 'From a ZIP file'}
           {project.commit && <>, version <code>{project.commit.slice(0, 7)}</code></>}
         </p>
         {map.problems.length > 0 && view !== 'missing' && (

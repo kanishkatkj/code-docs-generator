@@ -58,11 +58,12 @@ export async function startServer(t: TestContext, answer: Answer = () => new Res
     }
     return {
       raw, cookies,
+      post: (path: string, body: unknown = {}) => raw(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       link: (link: unknown, signal?: AbortSignal) => raw('/api/projects/github', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link }) }),
-      zip: (file: Uint8Array<ArrayBuffer>, name = 'my shop.zip', field = 'file') => {
+      zip: (file: Uint8Array<ArrayBuffer>, name = 'my shop.zip', field = 'file', kind = 'zip') => {
         const form = new FormData();
         form.append(field, new Blob([file]), name);
-        return raw('/api/projects/zip', { method: 'POST', body: form });
+        return raw(`/api/projects/${kind}`, { method: 'POST', body: form });
       },
       /** Goes through the sign-in the way a browser does. */
       signIn: async (id: number, login = `user${id}`) => {

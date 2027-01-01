@@ -1,6 +1,5 @@
-import path from 'node:path';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
-import { isCode, mayHoldSecrets, skipFolder, wantFile } from './files.ts';
+import { baseName, isCode, mayHoldSecrets, skipFolder, wantFile } from './files.ts';
 import { UserError } from './user-error.ts';
 
 const MB = 1024 * 1024;
@@ -24,25 +23,26 @@ export interface Unpacked {
 /**
  * Reads the text files in a ZIP, in memory. Nothing is written to disk. Sizes are checked before
  * unpacking, and yauzl stops when a file turns out bigger than the ZIP said, so a small ZIP can't fill the memory.
+ * `isRoot` means the top of the ZIP is the project itself, so an only folder in it isn't taken off.
  */
-export async function readZip(zip: Buffer): Promise<Unpacked> {
+export async function readZip(zip: Buffer, isRoot = false): Promise<Unpacked> {
   try {
     const archive = await yauzl.fromBufferPromise(zip, { lazyEntries: true });
     if (archive.entryCount > LIMITS.entries) throw new UserError(413, 'This ZIP has too many files. Leave out node_modules and try again.');
-    return await unpack(archive);
+    return await unpack(archive, isRoot);
   } catch (err) {
     if (err instanceof UserError) throw err;
     throw new UserError(400, 'This ZIP could not be read. It may be damaged or unsafe.');
   }
 }
 
-async function unpack(archive: ZipFile): Promise<Unpacked> {
+async function unpack(archive: ZipFile, isRoot: boolean): Promise<Unpacked> {
   const entries: Entry[] = [];
   for await (const entry of archive.eachEntry()) {
     if (entry.fileName.includes('\0')) throw new Error('Unsafe name');
     if (!entry.fileName.endsWith('/') && !entry.fileName.startsWith('__MACOSX/')) entries.push(entry);
   }
-  const folder = sharedFolder(entries.map((e) => e.fileName));
+  const folder = isRoot ? undefined : sharedFolder(entries.map((e) => e.fileName));
   const chosen: { file: string; entry: Entry }[] = [];
   const skipped: Skipped[] = [];
   for (const entry of entries) {
@@ -50,7 +50,7 @@ async function unpack(archive: ZipFile): Promise<Unpacked> {
     if (file.split('/').slice(0, -1).some(skipFolder)) continue;
     const reason = mayHoldSecrets(file) ? 'may hold secrets' : isLink(entry) ? 'link' : undefined;
     if (reason) skipped.push({ file, reason });
-    else if (!wantFile(path.posix.basename(file))) continue;
+    else if (!wantFile(baseName(file))) continue;
     else if (entry.uncompressedSize > LIMITS.fileBytes) skipped.push({ file, reason: 'too big' });
     else chosen.push({ file, entry });
   }

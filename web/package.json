@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@types/pdfmake": "^0.3.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
@@ -17,6 +18,8 @@
     "@dagrejs/dagre": "^3.1.5",
     "@fontsource-variable/overpass": "^6.0.2",
     "@fontsource-variable/overpass-mono": "^6.0.2",
+    "fflate": "^0.8.4",
+    "pdfmake": "^0.3.16",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { db, startServer } from './server.ts';
 
 /** The problem the web page is told about, if any. */
-const where = (res: { headers: Headers }) => /^http:\/\/localhost:3001\/(?:\?signin=(\w+))?$/.exec(res.headers.get('location')!)![1];
+const where = (res: { headers: Headers }) => /^http:\/\/localhost:3001\/(?:login\?signin=(\w+))?$/.exec(res.headers.get('location')!)![1];
 
 test('signs in with GitHub and out again', async (t) => {
   const { visitor, exchanges } = await startServer(t);
@@ -20,7 +20,7 @@ test('signs in with GitHub and out again', async (t) => {
 
   const back = await v.signIn(77, 'maya');
   assert.equal(back.headers.get('location'), 'http://localhost:3001/');
-  assert.deepEqual((await v.raw('/api/auth/me')).body, { name: 'maya' });
+  assert.deepEqual((await v.raw('/api/auth/me')).body, { name: 'maya', guest: false });
   const { body, user } = exchanges[0];
   assert.deepEqual([body.client_secret, body.code, body.redirect_uri], ['app-secret', 'abc', sent.redirect_uri]);
   assert.equal(new Headers(user!.headers).get('authorization'), 'Bearer ghu_token');
@@ -44,7 +44,7 @@ test('the same person keeps one account, even after renaming it on GitHub', asyn
   await visitor().signIn(88, 'before');
   const v = visitor();
   await v.signIn(88, 'after');
-  assert.deepEqual((await v.raw('/api/auth/me')).body, { name: 'after' });
+  assert.deepEqual((await v.raw('/api/auth/me')).body, { name: 'after', guest: false });
   assert.equal((await db.query('SELECT 1 FROM users WHERE github_id = 88')).rows.length, 1);
 });
 

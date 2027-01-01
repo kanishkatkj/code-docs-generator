@@ -6,7 +6,7 @@ When someone leaves a project, or a new person joins, most of what they need to 
 
 The rule I'm building it around: it should never say something about the code that it can't point to.
 
-**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. From that map it makes its first document, a project overview with tables and diagrams. [Here's the one for my knowledge assistant](examples/knowledge-assistant.md).
+**This is a work in progress.** The first part is done: you give it a project and get a map of its routes, settings, files and packages. Every entry opens the lines of code behind it. From that map it makes its first document, a project overview with tables and diagrams. Here's the one for my knowledge assistant, [on GitHub](examples/knowledge-assistant.md) and [as a PDF](examples/knowledge-assistant.pdf).
 
 It doesn't explain code in words yet. The part that will check what an AI says about the code is built, but no AI is connected to it so far.
 
@@ -36,13 +36,14 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 
 ## What works now
 
-- Add a project from a public GitHub link or a ZIP file
-- Get an overview with tables of its routes, settings, packages, most used files and database tables, a chart of where most of the code is, and up to four diagrams. You can download it as a Markdown file, and GitHub shows the diagrams as pictures
+- Add a project from a public GitHub link, a folder on your computer or a ZIP file
+- Use it without an account. Then a project is only in your browser, and is deleted after a day
+- Or make an account with an email and password, or with GitHub, to keep your projects
+- Get an overview with tables of its routes, settings, packages, most used files and database tables, a chart of where most of the code is, and up to four diagrams. You can download it as a PDF, or as a Markdown file where GitHub shows the diagrams as pictures
 - See its routes, and what a request passes through before it gets there, like a login check
 - Follow a request step by step: its checks, the function that answers it, and the other functions and tables it can use
 - See its settings, packages and files, with the most used files first
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
-- Sign in with GitHub, and save and delete projects
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
 
@@ -102,6 +103,7 @@ A project can come from anyone, so:
 - Each project is read in its own thread with a time limit. Code made to be slow or to crash the reader only fails its own request.
 - Links only ever lead to GitHub.
 - Files like `.env` are never opened. Passwords and keys inside other files are replaced by stars before anything is saved. This can miss some, so take real ones out first.
+- From a folder, files like `.env` and installed packages aren't even sent. The server only gets their names, so it can say what was left out.
 - People only see their own projects.
 
 ## Running it
@@ -112,24 +114,30 @@ You'll need Node 24 or newer. There's no database to set up, since a small Postg
 npm install
 ```
 
-The quickest way to try it is on a folder, without signing in:
+```
+npm start
+```
+
+Then open http://localhost:3001 and add a project. You don't need an account.
+
+It also works without the web page. This prints the map of a folder:
 
 ```
 npm run map -- path/to/a/project
 ```
 
-To get the overview as a file:
+And this saves the overview as a file:
 
 ```
 npm run -s map -- path/to/a/project --overview > overview.md
 ```
 
-For the web page, you need a GitHub App, because that's how people sign in. It's free:
+If you also want the "Continue with GitHub" button, you need a GitHub App. It's free:
 
 1. [Create one](https://github.com/settings/apps/new). For the homepage use `http://localhost:3001`, and for the callback URL `http://localhost:3001/api/auth/github/callback`.
 2. Untick "Active" under Webhook, and leave the permissions as they are.
 3. Copy `.env.example` to `.env`, and fill in the client ID and a client secret from the app's page.
-4. Run `npm start` and open http://localhost:3001.
+4. Start the app again.
 
 What you add is saved in the `data` folder on your own computer.
 
@@ -141,14 +149,16 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 - Pages that come from a package, like a ready-made dashboard, aren't in the list of routes.
 - Database tables are only read from `.sql` files. For Prisma, Mongoose and similar tools, it says that it can't read them.
 - A request can't be followed through everything. It stops where the code only describes what it will be given, which is common in projects that use dependency injection.
-- Private repos only work as a ZIP.
+- The PDF has no letters for some languages, like Chinese or Arabic. It puts a ? in their place and says so.
+- Private repos only work as a folder or ZIP.
+- A forgotten password can't be reset yet.
 - No AI is connected yet, so the web page doesn't show summaries or facts.
 - It isn't online yet.
 
 ## What's next
 
 1. Connecting a real AI, and checking by hand how many of its statements are true.
-2. The other documents: a README, reports for different readers and a handover guide. Their tables and diagrams will come from the map too, not from the AI.
+2. The other documents: a README, a long technical paper, a handover guide, and reports that first ask who they're for, like a child, a salesperson or a developer. Their tables and diagrams will come from the map too, not from the AI.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
 ## Built with
@@ -162,11 +172,11 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
 - `server/src/secrets.ts`: hiding passwords and keys
-- `server/src/auth.ts`: signing in with GitHub
+- `server/src/auth.ts`: accounts, guests and signing in with GitHub
 - `server/src/projects.ts`: saving, listing and deleting projects
 - `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it
 - `server/src/reader.ts`: reading a file with an AI and checking its facts
 - `server/src/jobs.ts`: the background queue
 - `server/src/db.ts`, `server/migrations`: the database and its tables
-- `web/src`: the React app
+- `web/src`: the React app. `layout.ts` places the diagrams, `pdf.ts` turns a document into a PDF in the browser, and `folder.ts` picks the files to send from a folder
 - `server/test`, `web/test`: the tests

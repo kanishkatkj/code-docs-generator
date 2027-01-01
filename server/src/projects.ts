@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import express, { type RequestHandler } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import type { Db, Queries } from './db.ts';
 import { downloadRepo, parseLink } from './github.ts';
@@ -19,7 +19,7 @@ const MAX_PROJECTS = 20;
 export interface ProjectInfo {
   id: string;
   name: string;
-  origin: 'github' | 'zip';
+  origin: 'github' | 'zip' | 'folder';
   repo: string | null;
   createdAt: string;
 }
@@ -79,7 +79,9 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
     next();
   };
   const limiter = rateLimit({
-    windowMs: 60 * 60_000, limit: addLimit, standardHeaders: 'draft-8', legacyHeaders: false, keyGenerator: (_req, res) => res.locals.user.id,
+    windowMs: 60 * 60_000, limit: addLimit, standardHeaders: 'draft-8', legacyHeaders: false, 
+    // Anyone can become a new guest, so guests are counted by their address instead.
+    keyGenerator: (req, res) => (res.locals.user.guest ? ipKeyGenerator(req.ip ?? '') : res.locals.user.id),
     message: { error: 'You added a lot of projects. Try again in an hour.' },
   });
   // Checked before the download as well as when saving, so nobody waits for nothing.
@@ -87,7 +89,7 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
     await checkRoom(db, res.locals.user.id);
     next();
   };
-  const receive = multer({ limits: { fileSize: MAX_ZIP_MB * 1024 * 1024, files: 1, fields: 0 } }).single('file');
+  const receive = multer({ defParamCharset: 'utf8', limits: { fileSize: MAX_ZIP_MB * 1024 * 1024, files: 1, fields: 0 } }).single('file');
   const upload: RequestHandler = (req, res, next) => receive(req, res, (err) => {
     next(err && !(err instanceof MulterError) ? new UserError(400, 'The upload was cut off. Try again.') : err);
   });
@@ -102,15 +104,18 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
     res.status(201).json(await find(db, user.id, id));
   });
 
-  router.post('/zip', limiter, hasRoom, takeTurn, upload, async (req, res) => {
+  /** The web page packs a chosen folder into a ZIP, so both are read the same way. */
+  const addZip = (origin: 'zip' | 'folder'): RequestHandler => async (req, res) => {
     if (!req.file) throw new UserError(400, 'Upload one ZIP file.');
     const { signal, user } = res.locals;
-    const { folder, files, skipped } = await readZip(req.file.buffer);
+    const { folder, files, skipped } = await readZip(req.file.buffer, origin === 'folder');
     const mapped = await runMap(files, signal, mapSeconds);
     const name = (folder ?? req.file.originalname.replace(/\.zip$/i, '')).replaceAll('\0', '').slice(0, 200) || 'Project';
-    const id = await save(db, { ...mapped, userId: user.id, name, origin: 'zip', skipped });
+    const id = await save(db, { ...mapped, userId: user.id, name, origin, skipped });
     res.status(201).json(await find(db, user.id, id));
-  });
+  };
+  router.post('/zip', limiter, hasRoom, takeTurn, upload, addZip('zip'));
+  router.post('/folder', limiter, hasRoom, takeTurn, upload, addZip('folder'));
 
   router.get('/', async (_req, res) => {
     const { rows } = await db.query<ProjectInfo>(`SELECT ${INFO} FROM projects p WHERE p.user_id = $1 ORDER BY p.created_at DESC`, [res.locals.user.id]);
@@ -189,7 +194,8 @@ async function checkRoom(db: Queries, userId: string): Promise<void> {
 function save(db: Db, p: New): Promise<string> {
   return db.transaction(async (tx) => {
     // Locks the person's row, so two uploads at the same moment can't both take the last place.
-    await tx.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [p.userId]);
+    const { rows } = await tx.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [p.userId]);
+    if (!rows.length) throw new UserError(401, 'You logged in while this was being read. Add the project again.');
     await checkRoom(tx, p.userId);
     const { rows: [project] } = await tx.query<{ id: string }>('INSERT INTO projects (user_id, name, origin, repo) VALUES ($1, $2, $3, $4) RETURNING id', [p.userId, p.name, p.origin, p.repo ?? null]);
     const { rows: [snapshot] } = await tx.query<{ id: string }>(

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { chooseAi } from './ai.ts';
 import { createApp } from './app.ts';
+import { removeOldGuests } from './auth.ts';
 import { migrate, openDb } from './db.ts';
 import { startJobs } from './jobs.ts';
 
@@ -13,14 +14,17 @@ function required(name: string): string {
   return value;
 }
 
-const github = production || env.GITHUB_CLIENT_ID
+const github = env.GITHUB_CLIENT_ID || env.GITHUB_CLIENT_SECRET
   ? { clientId: required('GITHUB_CLIENT_ID'), clientSecret: required('GITHUB_CLIENT_SECRET') }
   : undefined;
-if (!github) console.log("GitHub sign-in isn't set up. See .env.example.");
+if (!github) console.log("GitHub sign-in is off. Email accounts and guests work without it.");
 
 // Hosting services usually wipe local files on each deploy, so production must not use them.
 const db = await openDb(production ? required('DATABASE_URL') : env.DATABASE_URL, fileURLToPath(new URL('../../data/db', import.meta.url)));
 await migrate(db);
+const cleanUp = () => removeOldGuests(db).catch((err) => console.error('Old guests could not be deleted:', err));
+await cleanUp();
+setInterval(cleanUp, 60 * 60_000).unref();
 const ai = chooseAi();
 const jobs = ai && await startJobs(db, ai);
 

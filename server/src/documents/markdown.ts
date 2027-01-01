@@ -56,14 +56,22 @@ function code(s: string): string {
   return `${fence}${space}${line}${space}${fence}`;
 }
 
+type Place = Extract<Piece, { file: string }>;
+
 function piece(p: Piece, source: Document['source']): string {
   if (typeof p === 'string') return plain(p);
   if ('code' in p) return code(p.code);
+  const label = code(placeName(p));
+  return source ? `[${label}](${placeLink(p, source)})` : label;
+}
+
+export const placeName = ({ file, lines }: Place) => (lines ? `${file}:${lines[0]}` : file);
+
+/** The code on GitHub, in the version that was read. */
+export function placeLink(p: Place, source: NonNullable<Document['source']>): string {
   const [from, to] = p.lines ?? [];
-  const label = code(from ? `${p.file}:${from}` : p.file);
-  if (!source) return label;
   const path = p.file.split('/').map((s) => encodeURIComponent(s).replace(/[()'*!~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
-  return `[${label}](https://github.com/${source.repo}/blob/${source.commit}/${path}${from ? `#L${from}${to! > from ? `-L${to}` : ''}` : ''})`;
+  return `https://github.com/${source.repo}/blob/${source.commit}/${path}${from ? `#L${from}${to! > from ? `-L${to}` : ''}` : ''}`;
 }
 
 /** GitHub draws this as a picture. Anything unusual in a name becomes a character code, so it can't end the label. */

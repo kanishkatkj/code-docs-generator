@@ -1,23 +1,17 @@
-import { useSearchParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { AddProject } from './AddProject.tsx';
+import type { User } from './api.ts';
 
-const PROBLEMS: Record<string, string> = {
-  expired: 'That sign-in took too long or was started in another browser. Try again.',
-  cancelled: 'You cancelled the sign-in on GitHub.',
-  failed: 'GitHub could not confirm the sign-in. Try again.',
-  off: "GitHub sign-in isn't set up on this server yet.",
-  busy: 'Too many tries. Wait 15 minutes.',
-};
-
-export function Welcome() {
-  const [params] = useSearchParams();
-  const problem = PROBLEMS[params.get('signin') ?? ''];
+export function Welcome({ onUser }: { onUser: (user: User) => void }) {
+  useEffect(() => { document.title = 'Code docs'; }, []);
   return (
     <main className="welcome">
       <div>
         <h1>Find your way around a codebase</h1>
-        <p>Paste a GitHub link or upload a ZIP. You get a map of its routes, settings and files, and every entry opens the lines of code behind it.</p>
-        {problem && <p className="problem" role="alert">{problem}</p>}
-        <a className="button" href="/api/auth/github">Sign in with GitHub</a>
+        <p>Add a project to get an overview with diagrams, and a map of its routes, settings and files. Every entry opens the lines of code behind it.</p>
+        <AddProject user={null} onUser={onUser} />
+        <p className="small">You don't need an account. Without one, a project is only in this browser and is deleted after a day. <Link to="/signup">Create an account</Link> to keep your projects.</p>
         <p className="small">Works with JavaScript and TypeScript. Route lists need Express. Your code is read, never run.</p>
       </div>
       <Sign />

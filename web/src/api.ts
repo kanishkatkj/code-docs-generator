@@ -4,12 +4,14 @@ export type { CodeMap };
 
 export interface User {
   name: string;
+  /** Without an account. Their projects are deleted after a day. */
+  guest: boolean;
 }
 
 export interface ProjectInfo {
   id: string;
   name: string;
-  origin: 'github' | 'zip';
+  origin: 'github' | 'zip' | 'folder';
   repo: string | null;
   createdAt: string;
 }
@@ -41,21 +43,28 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
 export const api = {
   /** Nobody when not signed in. */
   me: () => call<User>('/auth/me').catch((err) => {
     if (err.status === 401) return undefined;
     throw err;
   }),
+  options: () => call<{ github: boolean }>('/auth/options'),
+  guest: () => post<User>('/auth/guest', {}),
+  signup: (email: string, password: string) => post<User>('/auth/signup', { email, password }),
+  login: (email: string, password: string) => post<User>('/auth/login', { email, password }),
   logout: () => call<void>('/auth/logout', { method: 'POST' }),
   projects: () => call<ProjectInfo[]>('/projects'),
   project: (id: string) => call<Project>(`/projects/${id}`),
   file: (id: string, path: string) => call<{ content: string }>(`/projects/${id}/file?${new URLSearchParams({ path })}`),
-  addLink: (link: string) => call<Project>('/projects/github', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link }) }),
-  addZip: (file: File) => {
+  addLink: (link: string) => post<Project>('/projects/github', { link }),
+  /** A folder is packed into a ZIP first. */
+  addFile: (kind: 'zip' | 'folder', file: Blob, name: string) => {
     const form = new FormData();
-    form.append('file', file);
-    return call<Project>('/projects/zip', { method: 'POST', body: form });
+    form.append('file', file, name);
+    return call<Project>(`/projects/${kind}`, { method: 'POST', body: form });
   },
   remove: (id: string) => call<void>(`/projects/${id}`, { method: 'DELETE' }),
 };

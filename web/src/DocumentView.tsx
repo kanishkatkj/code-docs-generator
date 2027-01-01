@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { diagramRows, toMarkdown } from '../../server/src/documents/markdown.ts';
 import { overview, type Block, type Text } from '../../server/src/documents/overview.ts';
 import { share } from '../../server/src/documents/sizes.ts';
@@ -10,21 +10,40 @@ import { Place, type Open } from './ProjectPage.tsx';
 export function DocumentView({ project, open }: { project: Project; open: Open }) {
   const doc = useMemo(() => overview(project), [project]);
 
-  function download() {
-    const url = URL.createObjectURL(new Blob([toMarkdown(doc)], { type: 'text/markdown' }));
+  const [pdf, setPdf] = useState<'making' | 'failed'>();
+
+  function save(file: Blob, ending: string) {
+    const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${project.name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}-overview.md`;
+    link.download = `${project.name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}-overview.${ending}`;
     link.click();
     // The browser needs a moment to start the download.
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
+  async function savePdf() {
+    setPdf('making');
+    try {
+      // Only loaded when someone wants a PDF, because it's big.
+      const { makePdf } = await import('./make-pdf.ts');
+      save(await makePdf(doc), 'pdf');
+      setPdf(undefined);
+    } catch (err) {
+      console.error(err);
+      setPdf('failed');
+    }
+  }
+
   return (
     <article className="document">
       <div className="document-head">
-        <p><Pieces text={doc.intro} open={open} /> The Markdown file has the same content, with diagrams that GitHub can show.</p>
-        <button className="button" onClick={download}>Download as Markdown</button>
+        <p><Pieces text={doc.intro} open={open} /> Both files have the same content. The Markdown one is for GitHub, which can show its diagrams.</p>
+        <div className="downloads">
+          <button className="button" disabled={pdf === 'making'} onClick={savePdf}>{pdf === 'making' ? 'Making the PDF…' : 'Download as PDF'}</button>
+          <button className="button plain" onClick={() => save(new Blob([toMarkdown(doc)], { type: 'text/markdown' }), 'md')}>Download as Markdown</button>
+        </div>
+        {pdf === 'failed' && <p className="problem" role="alert">The PDF could not be made. Try again, or download the Markdown file.</p>}
       </div>
       {doc.sections.map((s) => (
         <section key={s.title}>

@@ -43,26 +43,36 @@ button:disabled { cursor: default; opacity: 0.6; }
 
 .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--blue); color: #fff; padding: 12px max(20px, 3vw); }
 .top :focus-visible { outline-color: #fff; }
-.brand { color: #fff; font-size: 21px; font-weight: 800; text-decoration: none; }
+.brand { flex: none; color: #fff; font-size: 21px; font-weight: 800; text-decoration: none; }
 .who { display: flex; align-items: center; gap: 14px; }
-.who button { background: none; border: 1px solid #ffffff80; border-radius: 6px; padding: 5px 12px; }
-.who button:hover { background: #ffffff20; }
+.who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who :is(button, a) { flex: none; background: none; color: #fff; border: 1px solid #ffffff80; border-radius: 6px; padding: 5px 12px; text-decoration: none; }
+.who :is(button, a):hover { background: #ffffff20; }
 .page { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; display: grid; gap: 20px; }
 
 .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 40px clamp(32px, 6vw, 90px); align-items: center; max-width: 1240px; margin: 0 auto; padding: clamp(28px, 6vw, 80px) max(20px, 3vw); }
+.welcome .add { width: 100%; }
+.auth { max-width: 460px; }
+.auth form { display: grid; gap: 16px; }
+.auth label:not(.check) { display: grid; gap: 6px; font-weight: 700; }
+.auth label input { font-weight: 400; }
+.auth .check { display: flex; gap: 10px; align-items: center; }
+.auth .check input { width: 20px; height: 20px; margin: 0; }
+.auth .button { text-align: center; }
 .welcome > div { display: grid; gap: 22px; justify-items: start; }
 .welcome h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.04; }
-.welcome p:not(.small) { font-size: 19px; max-width: 46ch; }
+.welcome > div > p:not(.small) { font-size: 19px; max-width: 46ch; }
 .sign { margin: 0; }
 .sign svg { display: block; width: 100%; background: var(--blue); border-radius: 26px; box-shadow: inset 0 0 0 7px var(--blue), inset 0 0 0 12px #fff; font-family: inherit; }
 .sign figcaption { color: var(--soft); font-size: 15px; margin-top: 10px; }
 
 .add { display: grid; gap: 14px; padding: 24px; background: var(--sheet); border-radius: 12px; outline: 3px dashed transparent; outline-offset: -3px; }
 .add.over { outline-color: var(--link); }
-.add label { display: block; font-weight: 700; margin-bottom: 6px; }
+.add :is(label, .label) { display: block; font-weight: 700; margin-bottom: 6px; }
+.add .button.plain { background: var(--ground); }
 .status:empty { display: none; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
-input:not([type='file']) { min-height: 46px; padding: 8px 14px; border: 1px solid light-dark(#7d8894, #6b7683); border-radius: 8px; background: var(--ground); }
+input:not([type='file'], [type='checkbox']) { min-height: 46px; padding: 8px 14px; border: 1px solid light-dark(#7d8894, #6b7683); border-radius: 8px; background: var(--ground); }
 .row input { flex: 1 1 260px; }
 .projects li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--rule); }
 .projects a { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
@@ -146,6 +156,8 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .document section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .document-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 30px; }
 .document-head p { flex: 1 1 300px; color: var(--soft); }
+.downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+.document-head .problem { flex-basis: 100%; color: var(--red); }
 .document li { padding: 7px 0; border-top: 1px solid var(--rule); max-width: 80ch; }
 .request { gap: 14px; }
 .request h2 .method { font-size: 15px; line-height: 1.6; vertical-align: middle; }

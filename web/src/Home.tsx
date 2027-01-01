@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { api, messageOf, type Project, type ProjectInfo } from './api.ts';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AddProject } from './AddProject.tsx';
+import { api, messageOf, type ProjectInfo, type User } from './api.ts';
 
 const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', year: 'numeric' });
 
-export function Home() {
+export function Home({ user, onUser }: { user: User; onUser: (user: User) => void }) {
   const [projects, setProjects] = useState<ProjectInfo[]>();
   const [problem, setProblem] = useState('');
   const [leaving, setLeaving] = useState<ProjectInfo>();
@@ -17,8 +18,9 @@ export function Home() {
   return (
     <main className="page">
       <h1>Add a project</h1>
-      <AddProject />
+      <AddProject user={user} onUser={onUser} />
       <h2>Your projects</h2>
+      {user.guest && <p className="warning">You're a guest, so these are only in this browser and are deleted after a day. <Link to="/signup">Create an account</Link> to keep them.</p>}
       {problem && <p className="problem" role="alert">{problem}</p>}
       {!projects && !problem && <p>Loading…</p>}
       {projects?.length === 0 && <p>None yet. Add one above, or try <code>github.com/hagopj13/node-express-boilerplate</code>.</p>}
@@ -26,7 +28,7 @@ export function Home() {
         {projects?.map((p) => (
           <li key={p.id}>
             <Link to={`/projects/${p.id}`}>{p.name}</Link>
-            <span>{p.repo ?? 'ZIP file'}, added {day.format(new Date(p.createdAt))}</span>
+            <span>{p.repo ?? (p.origin === 'folder' ? 'Folder' : 'ZIP file')}, added {day.format(new Date(p.createdAt))}</span>
             <button onClick={() => setLeaving(p)} aria-label={`Delete ${p.name}`}>Delete</button>
           </li>
         ))}
@@ -38,62 +40,6 @@ export function Home() {
         }} />
       )}
     </main>
-  );
-}
-
-function AddProject() {
-  const [link, setLink] = useState('');
-  const [reading, setReading] = useState('');
-  const [problem, setProblem] = useState('');
-  const [over, setOver] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
-  const go = useNavigate();
-
-  async function add(what: string, work: () => Promise<Project>) {
-    setProblem('');
-    setReading(what);
-    try {
-      go(`/projects/${(await work()).id}`);
-    } catch (err) {
-      setProblem(messageOf(err));
-      setReading('');
-    }
-  }
-  function addLink(e: FormEvent) {
-    e.preventDefault();
-    void add(link.trim(), () => api.addLink(link));
-  }
-  function addZip(file?: File) {
-    if (!file || reading) return;
-    if (!/\.zip$/i.test(file.name)) setProblem('Choose a ZIP file.');
-    else void add(file.name, () => api.addZip(file));
-  }
-
-  return (
-    <section
-      className={over ? 'add over' : 'add'}
-      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); addZip(e.dataTransfer.files[0]); }}
-    >
-      <form onSubmit={addLink}>
-        <label htmlFor="link">Public GitHub link</label>
-        <div className="row">
-          <input id="link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://github.com/owner/project" required disabled={!!reading} autoComplete="off" spellCheck={false} />
-          <button className="button" disabled={!!reading}>Add project</button>
-        </div>
-      </form>
-      <p>
-        Or <button className="link" disabled={!!reading} onClick={() => picker.current?.click()}>choose a ZIP file</button>, or drop one here.
-        <input ref={picker} type="file" accept=".zip" hidden onChange={(e) => { addZip(e.target.files?.[0]); e.target.value = ''; }} />
-      </p>
-      <p role="status" className="status">{reading && `Reading ${reading}. This usually takes a few seconds.`}</p>
-      {problem && <p className="problem" role="alert">{problem}</p>}
-      <p className="small">
-        The code is saved so it can be shown to you, and deleted when you delete the project. Files like <code>.env</code> are left out, and passwords and keys are hidden where
-        they are recognised. Some can be missed, so remove real ones first.
-      </p>
-    </section>
   );
 }
 
