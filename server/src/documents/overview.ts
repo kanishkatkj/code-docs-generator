@@ -11,10 +11,17 @@ export type Text = Piece[];
 export type Block =
   | { kind: 'text'; text: Text }
   | { kind: 'list'; items: Text[] }
-  | { kind: 'table'; head: string[]; rows: Text[][] }
+  /** A heading inside a section. */
+  | { kind: 'heading'; title: string }
+  /** Links to these sections. */
+  | { kind: 'contents'; titles: string[] }
+  | { kind: 'table'; head: string[]; rows: Text[][]; title?: string; label?: string }
   /** `total` is what the shares are of. Without it, no shares are shown. */
-  | { kind: 'bars'; title: string; bars: Bar[]; total?: number }
-  | { kind: 'diagram'; diagram: Diagram; title: string; /** For the list below it. */ head: [string, string] };
+  | { kind: 'bars'; title: string; bars: Bar[]; total?: number; /** What is counted, if it isn't lines. */ unit?: [one: string, many: string]; label?: string }
+  | { kind: 'diagram'; label?: string; diagram: Diagram; title: string; /** For the list below it. */ head: [string, string] };
+
+/** What is written at a figure or table in a paper, like "Figure 2. The folders". Other documents have no numbers. */
+export const caption = (b: Block) => ('label' in b && b.label ? `${b.label}. ${b.title}` : undefined);
 
 /** A document that can be shown on the page or turned into Markdown, with the same content in both. */
 export interface Document {
@@ -60,7 +67,7 @@ export function atAGlance(map: CodeMap) {
     ['Settings', String(settingRows(map).length)],
     ['Packages', String(packageNames(map).length)],
   ].map((row) => row.map((cell) => [cell]));
-  return { title: 'At a glance', blocks: [{ kind: 'table', head: ['What', 'How many'], rows } as Block] };
+  return { title: 'At a glance', blocks: [{ kind: 'table', head: ['What', 'How many'], rows, title: 'The project in numbers' } as Block] };
 }
 
 export function sizes(map: CodeMap) {
@@ -118,7 +125,7 @@ export function routes(map: CodeMap) {
   const shared = sharedSteps(map.routes);
   const blocks: Block[] = [];
   if (shared) blocks.push(text('Every request first passes through ', ...guards(map.routes[0].guards.slice(0, shared)), '.'));
-  blocks.push({ kind: 'table', head: ['Method', 'Path', shared ? 'Then passes through' : 'Passes through first', 'Code'], rows: map.routes.map((r) => [
+  blocks.push({ kind: 'table', title: 'All routes', head: ['Method', 'Path', shared ? 'Then passes through' : 'Passes through first', 'Code'], rows: map.routes.map((r) => [
     [r.method], [{ code: r.path }, ...(r.conditional ? [' (only sometimes)'] : [])],
     r.guards.length > shared ? guards(r.guards.slice(shared)) : [shared ? 'Nothing else' : 'Nothing'],
     [{ file: r.file, lines: r.lines }],
@@ -153,7 +160,7 @@ export function tables({ tables = [] }: CodeMap) {
   if (diagram) blocks.push(
     text(`${diagram.boxes.length < tables.length ? `These are ${diagram.boxes.length} of the ${tables.length} tables, the ones with the most connections. ` : ''}Each arrow goes from a table to one that it points to, like an order to its customer. A number means that it does so more than once.${shortcuts(diagram)}`),
     { kind: 'diagram', diagram, title: 'How the database tables are connected', head: ['Table', 'Points to'] });
-  blocks.push({ kind: 'table', head: ['Table', 'Columns', 'Points to', 'Made in'], rows: tables.map((t) => [
+  blocks.push({ kind: 'table', title: 'The database tables and their columns', head: ['Table', 'Columns', 'Points to', 'Made in'], rows: tables.map((t) => [
     [{ code: t.name }],
     t.columns.length ? t.columns.flatMap((c, i) => [...(i ? [', '] : []), { code: c.name }, ...(c.type ? [` ${c.type}`] : [])]) : ['Unknown'],
     t.references.length ? t.references.flatMap((r, i) => [...(i ? [', '] : []), { code: r.table }, ' by ', { code: r.columns.join(', ') }, ...(known.has(r.table.toLowerCase()) ? [] : [' (not in the SQL files)'])]) : ['Nothing'],
@@ -167,7 +174,7 @@ export function settings(map: CodeMap) {
   if (!rows.length) return { title: 'Settings', blocks: [text('No settings were found. They usually come from ', { code: 'process.env' }, '.')] };
   return { title: 'Settings', blocks: [
     text('Names only. Their values are not part of this document.'),
-    { kind: 'table', head: ['Setting', 'Read in'], rows: rows.map((s) => [[{ code: s.name }], some(s.places.map(({ file, lines }) => ({ file, lines })), 3)]) } as Block,
+    { kind: 'table', title: 'Settings and where they are read', head: ['Setting', 'Read in'], rows: rows.map((s) => [[{ code: s.name }], some(s.places.map(({ file, lines }) => ({ file, lines })), 3)]) } as Block,
   ] };
 }
 
@@ -178,12 +185,12 @@ export function packages(map: CodeMap) {
   if (!names.length) return undefined;
   return { title: 'Packages', blocks: [
     text('Code from others that this project uses.'),
-    { kind: 'table', head: ['Package', 'Used in'], rows: names.map((p) => [[{ code: p }], some(map.packages[p].map((file) => ({ file })), 3)]) } as Block,
+    { kind: 'table', title: 'Packages and where they are used', head: ['Package', 'Used in'], rows: names.map((p) => [[{ code: p }], some(map.packages[p].map((file) => ({ file })), 3)]) } as Block,
   ] };
 }
 
-function missing(map: CodeMap, skipped: { file: string; reason: string }[]) {
-  const blocks: Block[] = [text('This overview shows what can be read from the code without running it. It can\'t say why something was built this way.')];
+export function missing(map: CodeMap, skipped: { file: string; reason: string }[]) {
+  const blocks: Block[] = [text('This document shows what can be read from the code without running it. It can\'t say why something was built this way.')];
   if (map.problems.length) blocks.push(text('These parts could not be worked out:'), { kind: 'list', items: map.problems.map((p) => [p.message, ...(p.file ? [' ', { file: p.file, lines: p.lines }] : [])]) });
   if (skipped.length) blocks.push(text('These files were not read:'), { kind: 'list', items: skipped.map((s) => [{ code: s.file }, `, ${s.reason}`]) });
   if (!map.problems.length && !skipped.length) blocks.push(text('Every route and setting that was noticed could be followed.'));

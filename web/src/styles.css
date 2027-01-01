@@ -224,3 +224,7 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .large, .large table { font-size: 21px; }
 .large h2 { font-size: 26px; }
 .large :is(th, .amount, td::before) { font-size: 18px; }
+
+.caption { font-weight: 650; margin-top: 10px; }
+.document h3 { font-size: 19px; margin-top: 18px; }
+.document .contents { padding: 0; list-style: none; }

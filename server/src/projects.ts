@@ -4,7 +4,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
 import type { Db, Queries } from './db.ts';
-import { MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
+import { KINDS, MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
 import { downloadRepo, parseLink } from './github.ts';
 import type { Jobs } from './jobs.ts';
 import type { CodeMap } from './map/index.ts';
@@ -59,7 +59,7 @@ export interface Progress {
   leftOut: number;
 }
 
-/** A summary or report. */
+/** A summary, report or paper. */
 export interface SavedDocument {
   id: string;
   kind: Kind;
@@ -71,7 +71,7 @@ export interface SavedDocument {
 }
 
 const Order = z.object({
-  kind: z.enum(['summary', 'report']),
+  kind: z.enum(KINDS),
   reader: z.enum(Object.keys(READERS) as [Reader, ...Reader[]]),
   about: z.string().transform((s) => s.replaceAll('\0', '').replace(/\s+/g, ' ').trim()).pipe(z.string().max(MAX_ABOUT)).default(''),
 });
@@ -210,7 +210,8 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
     await progress(res.locals.user.id, req.params.id); // Stops here if the project isn't theirs.
     const order = Order.safeParse(req.body);
     if (!order.success) throw new UserError(400, 'Choose what to write and who it is for.');
-    const { kind, reader, about } = order.data;
+    const { kind, about } = order.data;
+    const reader = kind === 'paper' ? 'developer' : order.data.reader;
     if (reader === 'other' && !about) throw new UserError(400, 'Describe in a few words who it is for.');
     if (!jobs) throw new UserError(503, "Writing with AI isn't set up on this server.");
     const id = await jobs.writeDocument(req.params.id, { kind, reader, about: reader === 'other' ? about : '' });

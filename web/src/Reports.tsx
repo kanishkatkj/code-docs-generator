@@ -6,10 +6,10 @@ import { api, messageOf, type Progress, type Project, type SavedDocument } from 
 import { DocumentView } from './DocumentView.tsx';
 import type { Open } from './ProjectPage.tsx';
 
-const KINDS: [Kind, string, string][] = [['summary', 'Summary', 'A few sentences'], ['report', 'Report', 'Several parts, with tables and pictures that fit the reader']];
-const nameOf = (d: SavedDocument) => `${d.kind === 'summary' ? 'Summary' : 'Report'} for ${readerName(d).replace(/^(A|An|Someone)\b/, (w) => w.toLowerCase())}`;
+const LENGTHS: [Kind, string, string][] = [['summary', 'Summary', 'A few sentences'], ['report', 'Report', 'Several parts, with tables and pictures that fit the reader'], ['paper', 'Technical paper', 'The long version, with an abstract, numbered figures and tables, and sources']];
+const nameOf = (d: SavedDocument) => d.kind === 'paper' ? 'Technical paper' : `${d.kind === 'summary' ? 'Summary' : 'Report'} for ${readerName(d).replace(/^(A|An|Someone)\b/, (w) => w.toLowerCase())}`;
 
-/** Summaries and reports. First it asks who they are for. */
+/** Summaries, reports and papers. First it asks which one, and who it is for. */
 export function Reports({ project, selected, select, open }: { project: Project; selected?: string; select: (id?: string) => void; open: Open }) {
   const [list, setList] = useState<SavedDocument[]>();
   const [progress, setProgress] = useState<Progress>();
@@ -92,26 +92,28 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
   return (
     <form className="ask" onSubmit={send}>
       <fieldset>
-        <legend>Who is it for?</legend>
-        <div className="choices">
-          {(Object.keys(READERS) as Reader[]).map((r) => (
-            <label key={r}><input type="radio" name="reader" checked={reader === r} onChange={() => setReader(r)} /><span><b>{READERS[r].name}</b> {READERS[r].detail}</span></label>
-          ))}
-        </div>
-        {reader === 'other' && (
-          <div className="about">
-            <label htmlFor="about">Who are they, and what do they know already?</label>
-            <input id="about" required maxLength={MAX_ABOUT} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="My teacher, who knows Python but not web apps" />
-          </div>
-        )}
-      </fieldset>
-      <fieldset>
         <legend>How long?</legend>
         <div className="choices">
-          {KINDS.map(([k, name, detail]) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><span><b>{name}</b> {detail}</span></label>)}
+          {LENGTHS.map(([k, name, detail]) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /><span><b>{name}</b> {detail}</span></label>)}
         </div>
       </fieldset>
-      <div><button className="button" disabled={sending}>{kind === 'summary' ? 'Write the summary' : 'Write the report'}</button></div>
+      {kind === 'paper' ? <p>A paper is written for someone technical who doesn't know the project, like a teacher or a reviewer.</p> : (
+        <fieldset>
+          <legend>Who is it for?</legend>
+          <div className="choices">
+            {(Object.keys(READERS) as Reader[]).map((r) => (
+              <label key={r}><input type="radio" name="reader" checked={reader === r} onChange={() => setReader(r)} /><span><b>{READERS[r].name}</b> {READERS[r].detail}</span></label>
+            ))}
+          </div>
+          {reader === 'other' && (
+            <div className="about">
+              <label htmlFor="about">Who are they, and what do they know already?</label>
+              <input id="about" required maxLength={MAX_ABOUT} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="My teacher, who knows Python but not web apps" />
+            </div>
+          )}
+        </fieldset>
+      )}
+      <div><button className="button" disabled={sending}>{{ summary: 'Write the summary', report: 'Write the report', paper: 'Write the paper' }[kind]}</button></div>
     </form>
   );
 }
@@ -119,13 +121,13 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
 function Shown({ project, document: d, open, again, remove }: { project: Project; document: SavedDocument; open: Open; again: () => void; remove: () => void }) {
   const doc = useMemo(() => d.content && report(project, d, d.content), [project, d.content]);
   const actions = <p className="actions"><button className="link" onClick={again}>Write it again</button> <button className="link" onClick={remove}>Delete it</button></p>;
-  if (d.status === 'waiting') return <><h2>{nameOf(d)}</h2><p role="status">This is being written, and every sentence is checked. It usually takes less than a minute. You can leave this page in the meantime.</p></>;
+  if (d.status === 'waiting') return <><h2>{nameOf(d)}</h2><p role="status">This is being written, and every sentence is checked. It usually takes {d.kind === 'paper' ? 'a few minutes' : 'less than a minute'}. You can leave this page in the meantime.</p></>;
   if (!doc) return <><h2>{nameOf(d)}</h2><p>This could not be written.</p>{actions}</>;
   return (
     <>
       <h2>{nameOf(d)}</h2>
       {!d.content!.sections.length && <p>No sentence passed the checks, so there is no text. It can help to choose another reader, or to let the AI read more files.</p>}
-      <DocumentView doc={doc} name={`${project.name}-${d.kind}-${d.reader}`} open={open} />
+      <DocumentView doc={doc} name={`${project.name}-${d.kind}${d.kind === 'paper' ? '' : `-${d.reader}`}`} open={open} />
       {actions}
     </>
   );

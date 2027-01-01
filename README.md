@@ -10,7 +10,7 @@ The rule I'm building it around: it should never say something about the code th
 
 An AI can also describe each file in words, with facts that link to the lines they come from. It's a free model that runs on your own computer, so the code isn't sent to anyone.
 
-From those facts it writes summaries and reports. First it asks who they're for, like a developer, a salesperson, an older person or a child. The facts stay the same, and the words, length and pictures change.
+From those facts it writes summaries and reports. First it asks who they're for, like a developer, a salesperson, an older person or a child. The facts stay the same, and the words, length and pictures change. There's also a long technical paper, with an abstract, numbered figures and tables, and a list of sources.
 
 ![The routes of a project, with what each request passes through first](screenshots/routes.jpg)
 
@@ -47,6 +47,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - See its settings, packages and files, with the most used files first
 - Let an AI describe each file, with facts that were checked against the code
 - Get a summary or a report of the whole project, written for the reader you choose. Each sentence has numbers that lead to the lines behind it. It can be saved as a PDF or Markdown file too
+- Get a technical paper about the project: abstract, contents, method, structure, every main folder, requests, data, rules, tests, limits and sources, with numbered figures and tables that the text refers to
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
@@ -105,6 +106,8 @@ A real quote can still come with a wrong statement. To see how often, I let the 
 
 Of the 59 true ones, 6 said a little more than their lines show. The checks refused 18 others, and some of those were true. One of the 4 mistakes: it said tokens are blacklisted by default, when the line says `default: false`. So the facts are a good start, but open the lines when it matters. The summaries aren't checked at all, and the page says so.
 
+Long files were a problem at first. For the two most important files of one app, where articles and passwords are handled, the AI listed no usable fact at all. It either answered with an empty list or copied the quotes badly. Now a long file is cut between its functions, and the AI sees about 60 lines at a time. If it still finds nothing in real code, it's asked again and has to name at least three facts. The password file went from 0 to 9 facts.
+
 Asking about one statement at a time made a big difference. When the AI got all statements of a file in one list, it mostly accepted or refused all of them together.
 
 ## Writing for different readers
@@ -131,6 +134,26 @@ To see how well it works, I let it write 9 texts about [bulletproof-nodejs](http
 That's worse than for the facts about single files, because mistakes add up: a wrong fact can end up in several texts, and plain words are less exact. Some of the 18 came from one guess, that the options of a connection "ensure compatibility and performance". The code doesn't say why they're there. Facts that give reasons like this aren't used anymore, but I haven't measured again since.
 
 So these texts are a good first draft, and not something to send without reading it. Some sentences are also dull or sit in the wrong part. A bigger model would do better here, and the app is built so the model can be swapped.
+
+## The technical paper
+
+The paper is the long version, for someone technical who doesn't know the project. The AI only writes the sentences that have a number behind them. Everything else comes from normal code: the order, the figures and tables and their numbers, and the sections about method, tests and limits.
+
+Each part is planned on its own, because the AI left the later ones nearly empty when it planned all of them together. The abstract is written last, and only from what the paper already says. A sentence like "the function returns a 404" gets its file added, since a paper talks about many functions.
+
+It also says what it can't know. Why something was built this way, how well it works and what comes next aren't in the code, so the paper lists them as open questions instead of making something up. The only plans it shows are the author's own TODO comments, word for word. And it names the files that no checked fact was found for.
+
+To see how true it is, I let it read all of [node-express-boilerplate](https://github.com/hagopj13/node-express-boilerplate) and write the paper, and compared every sentence with the code:
+
+| | Sentences |
+|---|---|
+| Passed all checks | 84 |
+| True | **77** |
+| Wrong or misleading | 7 |
+
+It isn't worded the same each time. Two earlier tries on the same app had 61 of 64 and 66 of 75 right. In the second one, three sentences mixed up two plugins. Since then, the text about a folder is written file by file. I made that change after seeing those mistakes, so the 77 of 84 isn't a fully blind test.
+
+Most of the 7 come from a fact that was already wrong. One says that every login address checks the request body, when one of them doesn't. Another says that the log has the visitor's address, which only happens in production. Writing a paper for that app took about 3 minutes, after 8 minutes for reading its 40 files.
 
 ## Reading in the background
 
@@ -173,7 +196,7 @@ And this saves the overview as a file:
 npm run -s map -- path/to/a/project --overview > overview.md
 ```
 
-For the descriptions in words, you need a model file. I use [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/Qwen3-4B-Q4_K_M.gguf) (2.5 GB). It needs a graphics card with about 6 GB of memory, or a lot of patience. Copy `.env.example` to `.env`, set `AI_MODEL` to where the file is, and start the app again. On my laptop (RTX 4060), a file takes about 10 seconds.
+For the descriptions in words, you need a model file. I use [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/Qwen3-4B-Q4_K_M.gguf) (2.5 GB). It needs a graphics card with about 6 GB of memory, or a lot of patience. Copy `.env.example` to `.env`, set `AI_MODEL` to where the file is, and start the app again. On my laptop (RTX 4060), a short file takes about 10 seconds, and a long one up to a few minutes.
 
 If you also want the "Continue with GitHub" button, you need a GitHub App. It's free:
 
@@ -195,15 +218,14 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 - The PDF has no letters for some languages, like Chinese or Arabic. It puts a ? in their place and says so.
 - Private repos only work as a folder or ZIP.
 - A forgotten password can't be reset yet.
-- The AI is a small model. It finds nothing to say about some files, and leaves out files with over 40,000 characters.
+- The AI is a small model. It can miss important things in a file, and it leaves out files with over 40,000 characters.
 - It isn't online yet.
 
 ## What's next
 
-1. A long technical paper, with numbered charts, tables and diagrams.
-2. A README, an architecture overview and a handover guide.
-3. Editing the texts, and answering questions the code can't.
-4. After that, following a project as it changes, and noticing when a document stops being true.
+1. A README, an architecture overview and a handover guide.
+2. Editing the texts, and answering questions the code can't.
+3. After that, following a project as it changes, and noticing when a document stops being true.
 
 ## Built with
 

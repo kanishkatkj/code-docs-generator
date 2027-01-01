@@ -66,3 +66,15 @@ test('a source is a small number that leads to its lines, and some readers get l
   assert.ok(made.includes('"[2]"') && made.includes('/src/a.ts#L3-L4') && !made.includes('a.ts:3'));
   assert.ok(make(true).defaultStyle!.fontSize! > make(false).defaultStyle!.fontSize!);
 });
+
+test('a paper has captions, smaller headings and a list of contents', async () => {
+  const sections: Document['sections'] = [
+    { title: 'Abstract', blocks: [{ kind: 'text', text: ['short'] }] },
+    { title: 'Contents', blocks: [{ kind: 'contents', titles: ['1. Size'] }] },
+    { title: '1. Size', blocks: [{ kind: 'heading', title: '1.1 Files' }, { kind: 'bars', title: 'Used', label: 'Figure 1', unit: ['file', 'files'], bars: [{ name: 'a', lines: 1 }, { name: 'b', lines: 2 }] }] },
+  ];
+  const made = JSON.stringify(toPdf({ title: 't', intro: ['x'], sections }).content);
+  assert.ok(made.includes('Figure 1. Used') && made.includes('1.1 Files') && made.includes('1 file"') && made.includes('2 files"'));
+  assert.equal(made.match(/"tocItem":true/g)?.length, 1);
+  assert.equal(pages(await make(sections)), 1);
+});

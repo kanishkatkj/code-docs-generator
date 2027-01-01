@@ -191,6 +191,18 @@ test('writes a summary in the background, and again when asked', async (t) => {
   assert.deepEqual(await written(p), []);
 });
 
+test('writes a paper, which is always for a developer', async (t) => {
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  await p.read();
+  await p.finished();
+  for (const reader of ['child', 'developer']) assert.equal((await p.v.post(`/projects/${p.id}/documents`, { kind: 'paper', reader })).status, 202);
+  const list = await written(p);
+  assert.deepEqual(list.map((d) => [d.kind, d.reader, d.status]), [['paper', 'developer', 'done']]);
+  assert.equal(list[0].content.sections[0].part, 'abstract');
+  assert.ok(Array.isArray(list[0].content.notes));
+});
+
 test('a document that keeps failing is marked, and can be tried again', async (t) => {
   t.mock.method(console, 'error', () => {});
   current = madeUpAi(honest).ai;

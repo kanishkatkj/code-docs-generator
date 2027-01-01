@@ -40,10 +40,12 @@ export async function startJobs(db: Db, ai: Ai, { atOnce = ai.atOnce, retryDelay
   await boss.start();
   // After the last try, a job moves to the second queue. That also covers tries that ended in a crash.
   for (const queue of [GAVE_UP, WRITE_GAVE_UP]) await boss.createQueue(queue);
-  const settings = { retryLimit: 3, retryDelay, retryBackoff: retryDelay > 0, expireInSeconds: 10 * 60, heartbeatSeconds: 30 };
+  const settings = { retryLimit: 3, retryDelay, retryBackoff: retryDelay > 0, heartbeatSeconds: 30 };
   for (const [queue, deadLetter] of [[READ, GAVE_UP], [WRITE, WRITE_GAVE_UP]]) {
-    await boss.createQueue(queue, { ...settings, deadLetter });
-    await boss.updateQueue(queue, { ...settings, deadLetter });
+    // A paper asks the AI more than a hundred times.
+    const own = { ...settings, deadLetter, expireInSeconds: (queue === WRITE ? 60 : 10) * 60 };
+    await boss.createQueue(queue, own);
+    await boss.updateQueue(queue, own);
   }
 
   await boss.work<FileJob>(READ, { localConcurrency: atOnce, burstWhenBatchFull: true, pollingIntervalSeconds: 1 }, async ([job]) => {

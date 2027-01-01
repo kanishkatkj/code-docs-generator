@@ -10,7 +10,9 @@ export const READERS = {
 } as const;
 
 export type Reader = keyof typeof READERS;
-export type Kind = 'summary' | 'report';
+/** A paper is always written for a developer. */
+export const KINDS = ['summary', 'report', 'paper'] as const;
+export type Kind = (typeof KINDS)[number];
 
 export const MAX_ABOUT = 200;
 
@@ -20,13 +22,19 @@ export interface Sentence {
   sources: number[];
 }
 
+export type Part = 'abstract' | 'introduction' | 'data' | 'rules' | 'folder';
+
 /** What the AI wrote, after the checks. Everything needed to show it is in here. */
 export interface Written {
-  sections: { title: string; sentences: Sentence[] }[];
+  sections: { title: string; sentences: Sentence[]; /** Where it belongs in a paper. The title of a folder is its path. */ part?: Part }[];
   sources: { statement: string; file: string; lines: [number, number] }[];
   /** How many facts there were, and how many of them the AI could choose from. */
   facts: number;
   offered: number;
   /** Sentences that didn't pass the checks. */
   left: number;
+  /** Only in papers: code files without a single checked fact, the longest first. */
+  silent?: string[];
+  /** Only in papers: what the author wrote down to do later. */
+  notes?: { text: string; file: string; lines: [number, number] }[];
 }

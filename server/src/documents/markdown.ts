@@ -1,6 +1,6 @@
 import type { Diagram } from './diagram.ts';
-import { share, type Bar } from './sizes.ts';
-import type { Block, Document, Piece, Text } from './overview.ts';
+import { share } from './sizes.ts';
+import { caption, type Block, type Document, type Piece, type Text } from './overview.ts';
 
 /**
  * Turns a document into Markdown for GitHub. Names in it come from other people's code,
@@ -12,9 +12,15 @@ export function toMarkdown(doc: Document): string {
     return cell ? all.replaceAll('|', '\\|') : all;
   };
   const block = (b: Block): string => {
+    const label = caption(b);
+    return label ? `**${plain(label)}**\n\n${content(b)}` : content(b);
+  };
+  const content = (b: Block): string => {
+    if (b.kind === 'heading') return `### ${plain(b.title)}`;
+    if (b.kind === 'contents') return b.titles.map((t) => `- [${plain(t)}](#${anchor(t)})`).join('\n');
     if (b.kind === 'text') return inline(b.text);
     if (b.kind === 'list') return b.items.map((i) => `- ${inline(i)}`).join('\n');
-    if (b.kind === 'bars') return bars(b.bars, b.total, (t) => inline(t, true));
+    if (b.kind === 'bars') return bars(b, (t) => inline(t, true));
     if (b.kind === 'diagram') return `${mermaid(b.diagram, b.title)}\n\n<details>\n<summary>All connections as text</summary>\n\n${table(b.head, diagramRows(b.diagram).map((r) => r.map((t) => inline(t, true))))}\n\n</details>`;
     return table(b.head, b.rows.map((r) => r.map((c) => inline(c, true))));
   };
@@ -31,17 +37,21 @@ export function diagramRows({ boxes, arrows }: Diagram): Text[][] {
 }
 
 /** Bars made of text, because GitHub's own charts have no room for long file names. */
-function bars(list: Bar[], total: number | undefined, inline: (t: Text) => string): string {
+function bars({ bars: list, total, unit }: Extract<Block, { kind: 'bars' }>, inline: (t: Text) => string): string {
   const most = Math.max(...list.map((b) => b.lines));
   const draw = (lines: number) => {
     const halves = Math.max(1, Math.round((lines / most) * 40));
     return '█'.repeat(halves >> 1) + (halves % 2 ? '▌' : '');
   };
-  return table([list[0].file ? 'File' : 'Folder', 'Lines', ...(total ? ['Share'] : []), 'Size'], list.map((b) => [
+  return table([list[0].file ? 'File' : 'Folder', unit ? capital(unit[1]) : 'Lines', ...(total ? ['Share'] : []), 'Size'], list.map((b) => [
     inline([b.file ? { file: b.file } : b.group || b.name === 'Main folder' ? b.name : { code: b.name }]),
     b.lines.toLocaleString('en'), ...(total ? [share(b.lines, total)] : []), draw(b.lines),
   ]));
 }
+
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** The name GitHub gives to a heading. */
+export const anchor = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-');
 
 const table = (head: string[], rows: string[][]) => [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
 

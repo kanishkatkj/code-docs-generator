@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { diagramRows, toMarkdown } from '../../server/src/documents/markdown.ts';
-import type { Block, Document, Text } from '../../server/src/documents/overview.ts';
+import { anchor, diagramRows, toMarkdown } from '../../server/src/documents/markdown.ts';
+import { caption, type Block, type Document, type Text } from '../../server/src/documents/overview.ts';
 import { share } from '../../server/src/documents/sizes.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { Place, type Open } from './ProjectPage.tsx';
@@ -44,7 +44,7 @@ export function DocumentView({ doc, name, open }: { doc: Document; name: string;
       </div>
       {doc.sections.map((s) => (
         <section key={s.title}>
-          <h2>{s.title}</h2>
+          <h2 id={anchor(s.title)}>{s.title}</h2>
           {s.blocks.map((b, i) => <BlockView key={i} block={b} open={open} />)}
         </section>
       ))}
@@ -53,6 +53,13 @@ export function DocumentView({ doc, name, open }: { doc: Document; name: string;
 }
 
 export function BlockView({ block, open }: { block: Block; open: Open }) {
+  const label = caption(block);
+  return label ? <><p className="caption">{label}</p><Content block={block} open={open} /></> : <Content block={block} open={open} />;
+}
+
+function Content({ block, open }: { block: Block; open: Open }) {
+  if (block.kind === 'heading') return <h3>{block.title}</h3>;
+  if (block.kind === 'contents') return <ul className="contents">{block.titles.map((t) => <li key={t}><a href={`#${encodeURIComponent(anchor(t))}`}>{t}</a></li>)}</ul>;
   if (block.kind === 'text') return <p><Pieces text={block.text} open={open} /></p>;
   if (block.kind === 'list') return <ul>{block.items.map((t, i) => <li key={i}><Pieces text={t} open={open} /></li>)}</ul>;
   if (block.kind === 'bars') return <Bars {...block} open={open} />;
@@ -69,7 +76,7 @@ export function BlockView({ block, open }: { block: Block; open: Open }) {
 }
 
 /** Every bar has its number next to it, so nothing has to be read from the length alone. */
-function Bars({ title, bars, total, open }: Extract<Block, { kind: 'bars' }> & { open: Open }) {
+function Bars({ title, bars, total, unit = ['line', 'lines'], open }: Extract<Block, { kind: 'bars' }> & { open: Open }) {
   const most = Math.max(...bars.map((b) => b.lines));
   return (
     <ul className="bars" aria-label={title}>
@@ -77,7 +84,7 @@ function Bars({ title, bars, total, open }: Extract<Block, { kind: 'bars' }> & {
         <li key={b.name} className={b.group}>
           <span>{b.file ? <Place file={b.file} open={open} /> : b.group || b.name === 'Main folder' ? b.name : <code>{b.name}</code>}</span>
           <span className="bar" aria-hidden="true"><span style={{ width: `${(b.lines / most) * 100}%` }} /></span>
-          <span className="amount">{b.lines.toLocaleString('en')} {b.lines === 1 ? 'line' : 'lines'}{total && <i> {share(b.lines, total)}</i>}</span>
+          <span className="amount">{b.lines.toLocaleString('en')} {unit[b.lines === 1 ? 0 : 1]}{total && <i> {share(b.lines, total)}</i>}</span>
         </li>
       ))}
     </ul>

@@ -1,7 +1,8 @@
-import { atAGlance, connections, oneRequest, packages, routes, settings, sizes, tables, text, type Block, type Document, type Source, type Text } from './overview.ts';
+import { atAGlance, connections, oneRequest, packages, routes, settings, sizes, tables, text, type Document, type Source } from './overview.ts';
 import { READERS, type Kind, type Reader, type Written } from './readers.ts';
 import { folderDiagram } from './diagram.ts';
-import { plural } from '../map/lists.ts';
+import { paper } from './paper.ts';
+import { prose, sources } from './words.ts';
 import type { CodeMap } from '../map/types.ts';
 
 type Section = Document['sections'][number];
@@ -16,10 +17,9 @@ export const readerName = ({ reader, about }: Pick<Order, 'reader' | 'about'>) =
 
 /** Puts what the AI wrote together with tables and diagrams that fit the reader. Those come from the map, so no AI can get them wrong. */
 export function report(source: Source, order: Order, written: Written): Document {
+  if (order.kind === 'paper') return paper(source, written);
   const { name, repo, commit, map } = source;
-  const words = written.sections.map((s): Section => ({ title: s.title, blocks: [text(...s.sentences.flatMap((x, i): Text => [
-    `${i ? ' ' : ''}${/[.!?]$/.test(x.text) ? x.text : `${x.text}.`}`, ...x.sources.flatMap((n): Text => [' ', { file: written.sources[n - 1].file, lines: written.sources[n - 1].lines, note: n }]),
-  ]).flatMap(backticks))] }));
+  const words = written.sections.map((s): Section => ({ title: s.title, blocks: [prose(s.sentences, written)] }));
   const pictures = order.kind === 'summary' ? [] : visuals(order.reader, map);
   return {
     title: `${name}: ${order.kind} for ${/^(a|an|someone)\b/i.test(readerName(order)) ? lower(readerName(order)) : readerName(order)}`,
@@ -31,14 +31,6 @@ export function report(source: Source, order: Order, written: Written): Document
 }
 
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
-
-/** Turns names between backticks into code. */
-function backticks(piece: Text[number]): Text {
-  if (typeof piece !== 'string') return [piece];
-  const parts = piece.split('`');
-  if (parts.length % 2 === 0) return [piece];
-  return parts.flatMap((p, i): Text => (!p ? [] : i % 2 ? [{ code: p }] : [p]));
-}
 
 /** Developers get everything that fits. Others get two or three simple ones, and a child gets one. */
 function visuals(reader: Reader, map: CodeMap): (Section | undefined)[] {
@@ -73,14 +65,4 @@ function parts(map: CodeMap): Section | undefined {
     text('Each box is one part of the program. An arrow means that a part asks another one for help.'),
     { kind: 'diagram', diagram, title: 'The parts of the program', head: ['Part', 'Asks for help'] },
   ] };
-}
-
-function sources({ sources: list, left, facts, offered }: Written): Section {
-  const blocks: Block[] = [
-    text('The checked facts that the sentences were made from, and where they are in the code.'),
-    { kind: 'table', head: ['Number', 'Fact', 'Code'], rows: list.map((s, i) => [[String(i + 1)], backticks(s.statement), [{ file: s.file, lines: s.lines }]]) },
-  ];
-  const notes = [left ? `${plural(left, 'sentence was', 'sentences were')} left out, because the facts didn't prove ${left === 1 ? 'it' : 'them'} or the words didn't fit the reader.` : '', offered < facts ? `The AI could choose from ${offered} of ${facts} facts, because more didn't fit.` : ''].filter(Boolean);
-  if (notes.length) blocks.push(text(notes.join(' ')));
-  return { title: 'Where this comes from', blocks };
 }

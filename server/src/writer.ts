@@ -4,6 +4,7 @@ import type { Db } from './db.ts';
 import type { Kind, Reader, Sentence, Written } from './documents/readers.ts';
 import { fileRows } from './map/lists.ts';
 import type { CodeMap } from './map/types.ts';
+import { notesIn } from './notes.ts';
 import { ask, between, counted, DATA, text } from './reader.ts';
 
 /** A checked fact, with the place that proves it. */
@@ -28,6 +29,8 @@ interface Style {
   most: number;
   /** Names from the code would only confuse this reader. */
   plain?: boolean;
+  /** The facts come with their files, so the text can say where something happens. */
+  places?: boolean;
 }
 
 const PLAIN = 'Use everyday words. Never write names from the code, file names, commands, or words that only programmers know. Don\'t name tools or packages either. Say what happens for the people who use the program, like "people can log in" and not "people can send a request to log in".';
@@ -70,14 +73,23 @@ const STYLES: Record<Reader, Style> = {
   },
 };
 
+/** The parts that go through the whole program. The folders come after them. */
+const PAPER: Style = {
+  how: 'The reader is a technical person who doesn\'t know this program, like a teacher or a reviewer. Write in the formal and neutral style of a technical paper, in full sentences and in the present tense. Be exact, with the real names, numbers and conditions. Put names from the code between backticks. Each fact starts with its file. The reader can\'t see that, so never write "the file", "the function", "the code" or "the method" without saying which one, by its name or its file.',
+  sections: [['Introduction', 'what the program is for and what people can do with it'], ['Data', 'which information is stored or passed on, in which form, and for how long'], ['Rules, limits and errors', 'who is allowed to do what, checks, limits, and what happens when something goes wrong']],
+  most: 8, places: true,
+};
+
 /** About 6,000 tokens, which leaves room for the instructions and the reply in a small model. */
 const MAX_TEXT = 20_000;
 
 const MAX_SENTENCE = 300;
+/** In a paper, the AI often puts two or three sentences together. */
+const MAX_PASSAGE = 500;
 
 /** Only the numbers in the list. The model can't even write another one. */
 const oneOf = (count: number) => z.literal(Array.from({ length: count }, (_, i) => i + 1));
-const draftOf = (count: number) => z.object({ sentences: z.array(z.object({ facts: z.array(oneOf(count)).min(1).max(20), sentence: text(5000) })).min(1).max(50) });
+const draftOf = (count: number, most: number) => z.object({ sentences: z.array(z.object({ facts: z.array(oneOf(count)).min(1).max(most), sentence: text(5000) })).min(1).max(50) });
 const Verdict = z.object({ shows: z.string(), proven: z.boolean() });
 
 const pick = (how: string, parts: Style['sections'], most: number) => `You plan a text about a computer program, for one kind of reader. You get numbered facts about the program, sorted by file.
@@ -113,6 +125,18 @@ First write in shows, in one short sentence, what the facts say. Then set proven
 - A reason, an advantage, or a word like all, always, never or only must be in the facts.
 ${DATA}`;
 
+/** In a paper about many files, this could be any of them. */
+const VAGUE = /^((if|when|in|during)\b[^,]*, )?(the|this|a) (file|function|code|method|endpoint|route|class|module|schema|middleware|job|service|handler)\b(?!.*`)/i;
+
+/** The AI sometimes writes two sentences as one, so each is looked at. */
+const vague = (text: string) => text.split(/(?<=\.) (?=[A-Z])/).some((s) => VAGUE.test(s));
+
+/** Says where something happens if the sentence doesn't, and marks file names as code. */
+function placed(sentence: string, file: string): string {
+  if (vague(sentence) && !sentence.includes(file)) return `In \`${file}\`, ${sentence.replace(/^(The|This|A|An|If|When) /, (w) => w.toLowerCase())}`;
+  return sentence.includes('`') ? sentence : sentence.replaceAll(file, `\`${file}\``);
+}
+
 /** Words that say nothing to people who don't program. */
 const JARGON = /\b(functions?|variables?|parameters?|objects?|schemas?|middleware|json|https?|apis?|openapi|headers?|repositor(y|ies)|dependenc(y|ies)|endpoints?|status codes?|pars(e|es|ing)|arrays?|strings?|boolean|regex|async|backend|frontend|sql|urls?)\b/i;
 
@@ -127,64 +151,143 @@ function numbersIn(s: string): string[] {
 /** Things that only belong in code: backticks, brackets, paths, file names and joinedWords. */
 const CODE_NAMES = /[`{}<>=_]|\(\)|\w\/\w|(^|\s)\/\w|\.(?:[cm]?[jt]sx?|json|sql|env)\b|\b[a-z]+[A-Z]\w*|\b(GET|POST|PUT|PATCH|DELETE)\b/;
 
+/** A sentence that passed the checks, with the facts behind it. */
+interface Kept {
+  text: string;
+  facts: KnownFact[];
+}
+type KeptSection = Omit<Written['sections'][number], 'sentences'> & { sentences: Kept[] };
+
 /**
- * Writes a summary or report from facts that were checked before. Each sentence names its facts and is
+ * Writes a document from facts that were checked before. Each sentence names its facts and is
  * checked against only those. What doesn't pass is left out, so a text can be short, but not made up.
  */
 export async function writeDocument(ai: Ai['ask'], order: Order, facts: KnownFact[], map: CodeMap, signal: AbortSignal): Promise<Written & { rejected: string[] }> {
-  const style = STYLES[order.reader];
-  const rejected: string[] = [];
+  const style = order.kind === 'paper' ? PAPER : STYLES[order.reader];
   // SQL files tell how the tables changed over time. The map knows how they are now.
   const known = [...mapFacts(map), ...facts.filter((f) => !ORGANIZATION.test(f.statement) && !REASON.test(f.statement) && !BUILDING.test(f.file) && !(style.plain && SHAPE.test(f.statement)) && !(map.tables?.length && f.file.endsWith('.sql')))];
-  const offered = choose(known, map);
-  if (!offered.length) return { sections: [], sources: [], facts: 0, offered: 0, left: 0, rejected };
-  const parts: Style['sections'] = order.kind === 'summary' ? [['In short', 'what the program is for, what people can do with it, and the one or two most important things about how it works']] : style.sections;
-  const reader = order.about ? `The reader: ${order.about}\n\n` : '';
-  const sections: Written['sections'] = [];
+  const tools = toolsFor(ai, style, order.about ? `The reader: ${order.about}\n\n` : '', map, signal);
+  const offered = new Set<KnownFact>();
+  const offer = (from: KnownFact[]) => choose(from, map).map((f) => { offered.add(f); return f; });
+  const sections = !known.length ? [] : order.kind === 'paper' ? await paperSections(tools, known, offer, map) : await shortSections(tools, style, order.kind, offer(known));
+
+  // Sources are numbered in the order they appear in the text.
+  const shown = [...new Set(sections.flatMap((s) => s.sentences.flatMap((x) => x.facts)))];
+  return {
+    sections: sections.map((s) => ({ ...s, sentences: s.sentences.map((x) => ({ text: x.text, sources: x.facts.map((f) => shown.indexOf(f) + 1).sort((a, b) => a - b) })) })),
+    sources: shown, facts: known.length, offered: offered.size, left: tools.rejected.length, rejected: tools.rejected,
+    ...(order.kind === 'paper' && { silent: silentFiles(facts, map) }),
+  };
+}
+
+async function shortSections({ plan, retell }: Tools, style: Style, kind: Kind, offered: KnownFact[]): Promise<KeptSection[]> {
+  const parts: Style['sections'] = kind === 'summary' ? [['In short', 'what the program is for, what people can do with it, and the one or two most important things about how it works']] : style.sections;
+  const chosen = await plan(parts, offered, kind === 'summary' ? 3 : 2);
+  const sections: KeptSection[] = [];
+  for (const [n, [title, topic]] of parts.entries()) sections.push({ title, sentences: await retell(topic, chosen[n]) });
+  return sections.filter((s) => s.sentences.length);
+}
+
+/** Folders with a text of their own in a paper. */
+const MAX_PARTS = 8;
+
+/** First what goes through the whole program, then folder by folder with the facts that are left, and the abstract last. */
+async function paperSections({ plan, retell }: Tools, known: KnownFact[], offer: (from: KnownFact[]) => KnownFact[], map: CodeMap): Promise<KeptSection[]> {
+  const sections: KeptSection[] = [];
+  const used = new Set<KnownFact>();
+  // One at a time. A small model that plans all three together leaves the later ones nearly empty.
+  for (const [n, part] of (['introduction', 'data', 'rules'] as const).entries()) {
+    const left = known.filter((f) => !used.has(f) && !PLUMBING.test(f.statement) && !(part === 'introduction' && INSIDE.test(f.statement)));
+    if (!left.length) continue;
+    const [chosen] = await plan([PAPER.sections[n]], offer(left), 4);
+    chosen.forEach((f) => used.add(f));
+    sections.push({ part, title: PAPER.sections[n][0], sentences: await retell(PAPER.sections[n][1], chosen) });
+  }
+
+  const lines = new Map(map.files.map((f) => [f.file, f.lines]));
+  const folders = [...Map.groupBy(known.filter((f) => !used.has(f)), (f) => folderOf(f.file))].filter(([, own]) => own.length > 1)
+    .map(([folder, own]) => ({ folder, own, size: [...new Set(own.map((f) => f.file))].reduce((sum, f) => sum + (lines.get(f) ?? 0), 0) }))
+    .sort((a, b) => b.size - a.size || a.folder.localeCompare(b.folder)).slice(0, MAX_PARTS).sort((a, b) => a.folder.localeCompare(b.folder));
+  for (const { folder, own } of folders) {
+    const offered = offer(own);
+    const topic = 'what the code in one folder of the program does, and how';
+    const [best] = offered.length > PAPER.most ? await plan([['This folder', topic]], offered, 3) : [offered];
+    // File by file. With several files at once, the AI says things about one that are true for another.
+    const sentences: Kept[] = [];
+    for (const same of Map.groupBy(best, (f) => f.file).values()) sentences.push(...await retell(topic, same, 3));
+    sections.push({ part: 'folder', title: folder, sentences });
+  }
+
+  // Only from what the paper says, so the abstract can't promise anything that isn't in it.
+  const told = [...new Set(sections.flatMap((s) => s.sentences.flatMap((x) => x.facts)))].filter((f) => !PLUMBING.test(f.statement) && !INSIDE.test(f.statement));
+  const requests = told.filter((f) => f.statement.startsWith(REQUESTS)).slice(0, 2);
+  const others = told.filter((f) => !requests.includes(f));
+  const about = 'what the program is for, what people can do with it, and how it works in general';
+  const [more] = others.length ? await plan([['Abstract', about]], offer(others), 3, 4) : [[]];
+  const short = [...requests, ...more];
+  sections.unshift({ part: 'abstract', title: 'Abstract', sentences: await retell(about, short) });
+  return sections.filter((s) => s.sentences.length);
+}
+
+/** Files the text can't say anything about. */
+function silentFiles(facts: KnownFact[], map: CodeMap): string[] {
+  const told = new Set(facts.map((f) => f.file));
+  return map.files.filter((f) => !f.test && !told.has(f.file)).sort((a, b) => b.lines - a.lines).map((f) => f.file);
+}
+
+const folderOf = (file: string) => file.slice(0, Math.max(0, file.lastIndexOf('/')));
+
+type Tools = ReturnType<typeof toolsFor>;
+
+/** Choosing and writing are separate steps, because a small model that has to do both just takes the first facts it sees. */
+function toolsFor(ai: Ai['ask'], style: Style, reader: string, map: CodeMap, signal: AbortSignal) {
+  const rejected: string[] = [];
   const packages = new Set(Object.keys(map.packages).map((p) => p.replace(/^node:/, '').toLowerCase()));
   const technical = (s: string) => CODE_NAMES.test(s) || JARGON.test(s) || s.toLowerCase().split(/[^\w@/.-]+/).some((w) => packages.has(w.replace(/\.$/, '')));
 
-  // Choosing and writing are separate steps, because a small model that has to do both just takes the first facts it sees.
-  const byFile = Map.groupBy(offered.keys(), (i) => offered[i].file);
-  const list = [...byFile].map(([file, own]) => `${file}\n${own.map((i) => `${i + 1}. ${offered[i].statement}`).join('\n')}`).join('\n\n');
-  // Without a minimum, a small model likes to choose nothing.
-  const Plan = z.object(Object.fromEntries(parts.map((_, i) => [`part${i + 1}`, z.array(oneOf(offered.length)).min(Math.min(order.kind === 'summary' ? 3 : 2, offered.length)).max(40)])));
-  const plan: Record<string, number[]> = await ask(ai, { purpose: 'write', instructions: pick(style.how, parts, style.most), text: between(`${reader}Facts:\n${list}`), schema: Plan }, signal);
+  /** The facts for each part. A fact is only told once, so the parts don't repeat each other. */
+  async function plan(parts: Style['sections'], offered: KnownFact[], least: number, most = style.most): Promise<KnownFact[][]> {
+    const byFile = Map.groupBy(offered.keys(), (i) => offered[i].file);
+    const list = [...byFile].map(([file, own]) => `${file}\n${own.map((i) => `${i + 1}. ${offered[i].statement}`).join('\n')}`).join('\n\n');
+    // Without a minimum, a small model likes to choose nothing.
+    const Plan = z.object(Object.fromEntries(parts.map((_, i) => [`part${i + 1}`, z.array(oneOf(offered.length)).min(Math.min(least, offered.length)).max(40)])));
+    const plan: Record<string, number[]> = await ask(ai, { purpose: 'write', instructions: pick(style.how, parts, most), text: between(`${reader}Facts:\n${list}`), schema: Plan }, signal);
+    const taken = new Set<number>();
+    return parts.map((_, n) => {
+      const chosen = [...new Set(plan[`part${n + 1}`])].filter((i) => !taken.has(i)).slice(0, most);
+      chosen.forEach((i) => taken.add(i));
+      return chosen.map((i) => offered[i - 1]);
+    });
+  }
 
-  // A fact is only told once, so the parts don't repeat each other.
-  const taken = new Set<number>();
-  for (const [n, [title, topic]] of parts.entries()) {
-    const chosen = [...new Set(plan[`part${n + 1}`])].map((x) => x - 1).filter((i) => !taken.has(i)).slice(0, style.most);
-    if (!chosen.length) continue;
-    chosen.forEach((i) => taken.add(i));
-    const own = chosen.map((i, k) => `${k + 1}. ${offered[i].statement}`).join('\n');
-    const draft = await ask(ai, { purpose: 'write', instructions: write(style.how, topic), text: between(`${reader}Facts:\n${own}`), schema: draftOf(chosen.length) }, signal);
-    const sentences: Sentence[] = [];
+  const say = (f: KnownFact) => (style.places ? `In ${f.file}: ${f.statement}` : f.statement);
+
+  /** `together` is how many facts one sentence can use. */
+  async function retell(topic: string, chosen: KnownFact[], together = style.places ? 1 : 20): Promise<Kept[]> {
+    if (!chosen.length) return [];
+    const own = chosen.map((f, k) => `${k + 1}. ${say(f)}`).join('\n');
+    const draft = await ask(ai, { purpose: 'write', instructions: write(style.how, topic), text: between(`${reader}Facts:\n${own}`), schema: draftOf(chosen.length, together) }, signal);
+    const sentences: Kept[] = [];
     for (const { sentence: first, facts: numbers } of draft.sentences.slice(0, style.most)) {
       const from = [...new Set(numbers)].map((x) => chosen[x - 1]);
-      const proof = from.map((i) => `- ${offered[i].statement}`).join('\n');
+      const proof = from.map((f) => `- ${say(f)}`).join('\n');
       let sentence = first;
       // One more try, because the fact behind a sentence with technical words is often a good one.
       if (style.plain && first.length <= MAX_SENTENCE && technical(first)) {
         sentence = (await ask(ai, { purpose: 'write', instructions: simpler(style.how), text: between(`Sentence: ${first}\n\nFacts:\n${proof}`), schema: Simpler }, signal)).sentence;
       }
-      const problem = sentence.length > MAX_SENTENCE ? 'too long' : style.plain && technical(sentence) ? 'too technical' : numbersIn(sentence).some((n) => !numbersIn(proof).includes(n)) ? 'another number' : sentences.filter((s) => String(s.sources) === String(from)).length >= (offered[from[0]].statement.startsWith(REQUESTS) ? 3 : 1) ? 'said twice' : undefined;
+      if (style.places) sentence = placed(sentence, from[0].file);
+      const same = sentences.filter((s) => s.facts.length === from.length && s.facts.every((f, i) => f === from[i])).length;
+      const problem = sentence.length > (style.places ? MAX_PASSAGE : MAX_SENTENCE) ? 'too long' : style.plain && technical(sentence) ? 'too technical' : numbersIn(sentence).some((n) => !numbersIn(proof).includes(n)) ? 'another number' : same >= (from[0].statement.startsWith(REQUESTS) ? 3 : 1) ? 'said twice' : undefined;
       if (problem) { rejected.push(`${sentence} (${problem})`); continue; }
       const question = between(`Sentence: ${sentence}\n\nFacts:\n${proof}`);
       const { proven } = await ask(ai, { purpose: 'check', instructions: CHECK, text: question, schema: Verdict }, signal);
-      if (proven) sentences.push({ text: sentence, sources: from });
+      if (proven) sentences.push({ text: sentence, facts: from });
       else rejected.push(`${sentence} (not proven)`);
     }
-    if (sentences.length) sections.push({ title, sentences });
+    return sentences;
   }
-
-  // Sources are numbered in the order they appear in the text.
-  const shown = [...new Set(sections.flatMap((s) => s.sentences.flatMap((x) => x.sources)))];
-  return {
-    sections: sections.map((s) => ({ ...s, sentences: s.sentences.map((x) => ({ ...x, sources: x.sources.map((i) => shown.indexOf(i) + 1).sort((a, b) => a - b) })) })),
-    sources: shown.map((i) => offered[i]),
-    facts: known.length, offered: offered.length, left: rejected.length, rejected,
-  };
+  return { plan, retell, rejected };
 }
 
 /** One of these holds several things people can do, so it can be told in several sentences. */
@@ -210,9 +313,13 @@ function mapFacts(map: CodeMap): KnownFact[] {
 /** A reason or a promise. Code shows what happens, and hardly ever why. */
 const REASON = /\b(ensur(e|es|ing)|compatibility|maintainab\w*|scalab\w*|performance|best practices?)\b/i;
 /** Only matters to people who build or change the code. */
-const BUILDING = /(^|\/)(bin|scripts)\/|\.(config|preset|setup)\.\w+$/;
+const BUILDING = /(^|\/)(bin|scripts)\/|(^|\/)\.\w+rc(\.\w+)?$|\.(config|preset|setup)\.\w+$/;
 /** Describes the shape of the code. Retold in plain words, it says nothing. */
 const SHAPE = /\b(interface|class|constructor|types?|typed|instance|index|property|properties|module|router|object|typescript|javascript|fields?|pattern|endpoint)\b/i;
+
+/** Needed to run, but no answer to what a program is for. */
+const PLUMBING = /\b(config\w*|environment|logg\w+|container|inject\w*|instances?|debug)\b/i;
+const INSIDE = /\b(default|middleware|decorator|callback|interface)\b/i;
 
 /** Says how the code is split up, and nothing about what it does. */
 const ORGANIZATION = /\b(exports?|exported|imports?|imported|modular|default export|part of a larger)\b/i;
@@ -243,6 +350,8 @@ export async function writeSavedDocument(db: Db, ai: Ai, id: string, signal: Abo
   const { rows: facts } = await db.query<KnownFact>(
     `SELECT a.statement, f.path AS file, json_build_array(e.line_start, e.line_end) AS lines FROM facts a JOIN evidence e ON e.fact_id = a.id JOIN files f ON f.id = e.file_id
      WHERE f.snapshot_id = $1 ORDER BY f.path, e.line_start, a.id`, [row.snapshotId]);
-  const { rejected: _, ...written } = await writeDocument(counted(db, ai, row.projectId), row, facts, row.map, signal);
+  const files = row.kind === 'paper' ? (await db.query<{ path: string; content: string }>('SELECT path, content FROM files WHERE snapshot_id = $1 ORDER BY path', [row.snapshotId])).rows : [];
+  const { rejected: _, ...rest } = await writeDocument(counted(db, ai, row.projectId), row, facts, row.map, signal);
+  const written: Written = { ...rest, ...(files.length && { notes: notesIn(files) }) };
   await db.query(`UPDATE documents SET status = 'done', content = $2::text::json, created_at = now() WHERE id = $1 AND status = 'waiting'`, [id, JSON.stringify(written)]);
 }

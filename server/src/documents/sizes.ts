@@ -41,5 +41,5 @@ export function fileSizes(map: CodeMap): Bar[] {
 
 export function share(part: number, all: number): string {
   const percent = (part / all) * 100;
-  return percent > 0 && percent < 1 ? 'under 1%' : `${Math.round(percent)}%`;
+  return percent > 0 && percent < 1 ? 'under 1%' : percent > 99 && percent < 100 ? 'over 99%' : `${Math.round(percent)}%`;
 }

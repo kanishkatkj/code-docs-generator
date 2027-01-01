@@ -63,13 +63,19 @@ export function followRequest({ steps = [], tables: all = [] }: CodeMap, route: 
 }
 
 /** A route that shows a lot of the project, but still fits. */
-export function exampleRoute(map: CodeMap): Route | undefined {
-  let best: { route: Route; size: number } | undefined;
+export const exampleRoute = (map: CodeMap): Route | undefined => exampleRoutes(map, 1)[0];
+
+/** Several of them, from different files where possible, so they don't all show the same. */
+export function exampleRoutes(map: CodeMap, most: number): Route[] {
+  const fitting: { route: Route; size: number }[] = [];
   for (const route of map.routes) {
     const request = followRequest(map, route);
     if (!request || request.left || request.diagram.boxes.length > 16) continue;
     const size = request.diagram.boxes.length;
-    if (size > route.guards.length + 2 && size > (best?.size ?? 0)) best = { route, size };
+    if (size > route.guards.length + 2) fitting.push({ route, size });
   }
-  return best?.route;
+  const routes = fitting.sort((a, b) => b.size - a.size).map((f) => f.route);
+  const chosen: Route[] = [];
+  for (const same of ['file', 'method'] as const) for (const r of routes) if (chosen.length < most && !chosen.some((c) => c[same] === r[same])) chosen.push(r);
+  return chosen;
 }

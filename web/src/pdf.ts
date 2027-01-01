@@ -1,7 +1,7 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type { Diagram } from '../../server/src/documents/diagram.ts';
 import { diagramRows, placeLink, placeName } from '../../server/src/documents/markdown.ts';
-import type { Block, Document, Text } from '../../server/src/documents/overview.ts';
+import { caption, type Block, type Document, type Text } from '../../server/src/documents/overview.ts';
 import { share } from '../../server/src/documents/sizes.ts';
 import { HEIGHT, place } from './layout.ts';
 
@@ -44,13 +44,13 @@ export function toPdf(doc: Document): TDocumentDefinitions {
     };
   }
 
-  function bars({ bars: list, total }: Extract<Block, { kind: 'bars' }>): Content {
+  function bars({ bars: list, total, unit = ['line', 'lines'] }: Extract<Block, { kind: 'bars' }>): Content {
     const most = Math.max(...list.map((b) => b.lines));
     return {
       table: { widths: ['36%', '*', 'auto', ...(total ? ['auto'] : [])], dontBreakRows: true, body: list.map((b) => [
         { text: inline([b.file ? { file: b.file } : b.group || b.name === 'Main folder' ? b.name : { code: b.name }]) },
         { canvas: [{ type: 'rect', x: 0, y: 2, w: Math.max(1, (b.lines / most) * 210), h: 7, color: b.group === 'tests' ? SOFT : BLUE }] },
-        { text: `${b.lines.toLocaleString('en')} ${b.lines === 1 ? 'line' : 'lines'}`, alignment: 'right' },
+        { text: `${b.lines.toLocaleString('en')} ${unit[b.lines === 1 ? 0 : 1]}`, alignment: 'right' },
         ...(total ? [{ text: share(b.lines, total), alignment: 'right' as const, color: SOFT }] : []),
       ]) },
       layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: (i) => (i ? 8 : 0), paddingRight: () => 0, paddingTop: () => 2, paddingBottom: () => 2 },
@@ -71,11 +71,16 @@ export function toPdf(doc: Document): TDocumentDefinitions {
     content.push(...(wide || sideways ? [{ stack: part, ...turn }] : part));
     sideways = wide;
   };
+  const listed = new Set(doc.sections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === 'contents' ? b.titles : []))));
   for (const section of doc.sections) {
     // A heading and the text above a table or diagram wait for it, so they end up on the same page.
-    let waiting: Content[] = [{ text: plain(section.title), fontSize: 15, bold: true, margin: [0, 12, 0, 5], headlineLevel: 1, outline: true } as Content];
+    let waiting: Content[] = [{ text: plain(section.title), fontSize: 15, bold: true, margin: [0, 12, 0, 5], headlineLevel: 1, outline: true, tocItem: listed.has(section.title) } as Content];
     for (const b of section.blocks) {
-      if (b.kind === 'text') waiting.push({ text: inline(b.text), margin: [0, 0, 0, 7] });
+      const label = caption(b);
+      if (label) waiting.push({ text: plain(label), bold: true, color: SOFT, fontSize: 9, margin: [0, 4, 0, 4] });
+      if (b.kind === 'heading') { add(waiting); waiting = [{ text: plain(b.title), fontSize: 12, bold: true, margin: [0, 10, 0, 4], headlineLevel: 2 }]; }
+      else if (b.kind === 'contents') { add([...waiting, { toc: { numberStyle: { color: SOFT } }, margin: [0, 0, 0, 8] }]); waiting = []; }
+      else if (b.kind === 'text') waiting.push({ text: inline(b.text), margin: [0, 0, 0, 7] });
       else if (b.kind === 'list') { add([...waiting, { ul: b.items.map((t) => ({ text: inline(t), margin: [0, 0, 0, 3] })), margin: [0, 0, 0, 8] }]); waiting = []; }
       else if (b.kind === 'table') { add([...waiting, table(b.head, b.rows)]); waiting = []; }
       else if (b.kind === 'bars') { add([{ stack: [...waiting, bars(b)], unbreakable: true }]); waiting = []; }
