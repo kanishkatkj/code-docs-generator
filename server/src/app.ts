@@ -22,6 +22,8 @@ interface Options {
   mapSeconds?: number;
   authLimit?: number;
   addLimit?: number;
+  /** Replaced in tests. */
+  example?: URL;
   /** Shared documents one address can open per minute. */
   sharedLimit?: number;
   jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
@@ -53,7 +55,7 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   }
 };
 
-export function createApp({ db, github, mailer, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, sharedLimit = 60, jobs, webDir }: Options) {
+export function createApp({ db, github, mailer, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, sharedLimit = 60, example, jobs, webDir }: Options) {
   const app = express();
   app.disable('x-powered-by');
   // Behind one hosting proxy, this gives the rate limiter the visitor's real address.
@@ -78,7 +80,7 @@ export function createApp({ db, github, mailer, appUrl = 'http://localhost:3001'
   });
   app.use(express.json({ limit: '10kb' }));
   app.use('/api/auth', authRoutes({ db, get, github, mailer, appUrl, secureCookies: production, authLimit }));
-  app.use('/api/projects', requireUser(db), projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }));
+  app.use('/api/projects', requireUser(db), projectRoutes({ db, get, atOnce, addLimit, mapSeconds, example, jobs }));
   app.use('/api/shared', sharedRoutes({ db, sharedLimit }));
   if (webDir && existsSync(webDir)) {
     app.use(express.static(webDir));

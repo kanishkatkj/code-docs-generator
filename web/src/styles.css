@@ -90,6 +90,9 @@ dialog::backdrop { background: #0a1420a0; }
 .map { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .origin { color: var(--soft); margin-top: -8px; }
 .warning { background: var(--yellow); padding: 10px 14px; border-radius: 8px; max-width: none; }
+.example { padding: 10px 14px; border-radius: 8px; background: var(--sheet); }
+.try { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.try > :is(.status, .problem) { flex-basis: 100%; }
 .warning a { color: inherit; font-weight: 700; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 24px; border-bottom: 1px solid var(--rule); }
 .tabs a { color: var(--ink); text-decoration: none; padding: 10px 0 8px; border-bottom: 4px solid transparent; }

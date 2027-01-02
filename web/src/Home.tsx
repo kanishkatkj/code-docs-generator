@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AddProject } from './AddProject.tsx';
 import { api, messageOf, type ProjectInfo, type User } from './api.ts';
+import { ExampleButton } from './ExampleButton.tsx';
 
 const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -23,12 +24,12 @@ export function Home({ user, onUser }: { user: User; onUser: (user: User) => voi
       {user.guest && <p className="warning">You're a guest, so these are only in this browser and are deleted after a day. <Link to="/signup">Create an account</Link> to keep them.</p>}
       {problem && <p className="problem" role="alert">{problem}</p>}
       {!projects && !problem && <p>Loading…</p>}
-      {projects?.length === 0 && <p>None yet. Add one above, or try <code>github.com/hagopj13/node-express-boilerplate</code>.</p>}
+      {projects?.length === 0 && <><p>None yet. Add one above, or look around in an example first.</p><ExampleButton user={user} onUser={onUser} /></>}
       <ul className="projects">
         {projects?.map((p) => (
           <li key={p.id}>
             <Link to={`/projects/${p.id}`}>{p.name}</Link>
-            <span>{p.repo ?? (p.origin === 'folder' ? 'Folder' : 'ZIP file')}, added {day.format(new Date(p.createdAt))}</span>
+            <span>{p.example && 'Ready-made example, '}{p.repo ?? (p.origin === 'folder' ? 'Folder' : 'ZIP file')}, added {day.format(new Date(p.createdAt))}</span>
             <button onClick={() => setLeaving(p)} aria-label={`Delete ${p.name}`}>Delete</button>
           </li>
         ))}

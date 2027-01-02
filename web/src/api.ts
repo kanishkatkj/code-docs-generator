@@ -29,6 +29,8 @@ export interface ProjectInfo {
   name: string;
   origin: 'github' | 'zip' | 'folder';
   repo: string | null;
+  /** The ready-made one. */
+  example: boolean;
   createdAt: string;
 }
 
@@ -112,6 +114,8 @@ export const api = {
   /** The proof is the password, or the name of someone who uses GitHub. */
   deleteAccount: (proof: string) => post<void>('/auth/delete-account', { proof }),
   logout: () => call<void>('/auth/logout', { method: 'POST' }),
+  /** Gives the person their own copy, or the one they have. */
+  example: () => post<{ id: string }>('/projects/example', {}),
   projects: () => call<ProjectInfo[]>('/projects'),
   project: (id: string) => call<Project>(`/projects/${id}`),
   file: (id: string, path: string) => call<{ content: string }>(`/projects/${id}/file?${new URLSearchParams({ path })}`),

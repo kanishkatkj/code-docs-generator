@@ -38,6 +38,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 
 ## What works now
 
+- Open a ready-made example with one click: my knowledge assistant, with eight documents already written. It works without an AI and without an account
 - Add a project from a public GitHub link, a folder on your computer or a ZIP file
 - Use it without an account. Then a project is only in your browser, and is deleted after a day
 - Or make an account with an email and password, or with GitHub, to keep your projects
@@ -121,7 +122,7 @@ The app asks who a summary or report is for: a developer, a recruiter, a salespe
 
 A small model is bad at writing a whole report at once. It took the first facts it saw and glued them together. So the work is split into small steps:
 
-1. The AI chooses the facts for each part of the text. What people can do with the program and what it stores comes from the map, so that's exact.
+1. A text starts with what people can do, like "People can see, add and delete quizzes". Normal code makes that sentence from the addresses in the map. The AI only helps with an address that doesn't follow the usual pattern, like `/login`. Then it chooses the facts for each part of the text.
 2. It retells them for the reader, and has to name the facts behind every sentence. It can only name facts that exist.
 3. Another AI call checks each sentence against only those facts.
 4. Normal code checks the rest. Every number in a sentence must be in its facts. I added this after "expires after one month" got through, when the code says 60 days. Sentences for people who don't program can't have names from the code or technical words. They get one more try, and are left out if that doesn't help.
@@ -136,7 +137,7 @@ To see how well it works, I let it write 9 texts about [bulletproof-nodejs](http
 | True | **88** |
 | Wrong or misleading | 18 |
 
-That's worse than for the facts about single files, because mistakes add up: a wrong fact can end up in several texts, and plain words are less exact. Some of the 18 came from one guess, that the options of a connection "ensure compatibility and performance". The code doesn't say why they're there. Facts that give reasons like this aren't used anymore, but I haven't measured again since.
+That's worse than for the facts about single files, because mistakes add up: a wrong fact can end up in several texts, and plain words are less exact. Some of the 18 came from one guess, that the options of a connection "ensure compatibility and performance". The code doesn't say why they're there. Facts that give reasons like this aren't used anymore. How facts are chosen has changed a lot since then too, and I haven't measured it again on an app that's new to it.
 
 So these texts are a good first draft, and not something to send without reading it. Some sentences are also dull or sit in the wrong part. A bigger model would do better here, and the app is built so the model can be swapped.
 
@@ -179,6 +180,16 @@ I let the AI write all three for the same app as above, and compared its sentenc
 This isn't a blind test either, because I improved how facts are chosen while looking at this app. One of the 3 says that a token is checked against the user's email, when it's the user's ID. Writing all three took about two and a half minutes.
 
 The file to read first and the files to be careful with are a rule of thumb, from how many files use each other. I haven't tested yet if the guide really helps someone new.
+
+## The ready-made example
+
+Reading a project takes minutes and needs a graphics card, so there's an example to look at right away. It's my knowledge assistant, with the facts and documents the AI wrote about it. I didn't correct them, because an example should show what you really get.
+
+Everyone gets a copy of their own, so they can change, share or delete everything in it. `server/eval/make-example.ts` makes the example file again, and a test checks that every quote and source in it is really in the code.
+
+Making it was useful. The first summary began with "12,000 tokens" and never said that people can add notes, because the AI picked from a long list that started with helper files. That's why normal code writes the start now.
+
+I compared the 174 sentences in its eight documents with the code. 167 were right, and 7 were wrong or not quite right. One says that a line saves the color of sticky notes, when it reads it. Many of the 174 are the same few sentences in different documents, and I improved the writing while looking at this project, so this says how good the example is, not how good the app is with other code.
 
 ## Changing a text
 
@@ -267,7 +278,7 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 
 ## What's next
 
-1. A ready-made example, and putting the app online.
+1. Putting the app online.
 2. Writing only one part of a document again.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
@@ -284,12 +295,13 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/secrets.ts`: hiding passwords and keys
 - `server/src/auth.ts`: accounts, guests, signing in with GitHub, new passwords and deleting an account
 - `server/src/mail.ts`: sending emails
-- `server/src/projects.ts`: saving, listing and deleting projects
+- `server/src/projects.ts`, `save.ts`: saving, listing and deleting projects
 - `server/src/shared.ts`: what someone with a link gets
 - `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it
 - `server/src/local-ai.ts`: running the AI model. `server/eval/read.ts` prints what it says about a project, to check by hand
 - `server/src/reader.ts`: reading a file with an AI and checking its facts
-- `server/src/writer.ts`: writing a summary or report for one reader, and checking its sentences
+- `server/src/writer.ts`: writing a summary or report for one reader, and checking its sentences. `actions.ts` says what people can do, without an AI
+- `server/src/example.ts`, `server/example.json.gz`: the ready-made example
 - `server/src/jobs.ts`: the background queue
 - `server/src/db.ts`, `server/migrations`: the database and its tables
 - `web/src`: the React app. `layout.ts` places the diagrams, `pdf.ts` turns a document into a PDF in the browser, and `folder.ts` picks the files to send from a folder

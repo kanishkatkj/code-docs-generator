@@ -73,7 +73,7 @@ test('a README has the real commands in order, and builds first when it starts b
   const { text } = await make('readme');
   assert.ok(text.includes('```\ngit clone https://github.com/me/notes.git\ncd notes\nnpm install\nnpm run build\nnpm start\n```'), text);
   assert.match(text, /Node\.js 20 or newer/);
-  assert.match(text, /- Add notes\./);
+  assert.match(text, /- See and add notes\./);
   assert.match(text, /## About\n\nKeeps notes\.\n/);
   assert.ok(!text.includes('rm -rf'));
   assert.ok(!(await make('readme', { repo: null })).text.includes('git clone'));
@@ -88,9 +88,10 @@ test('the saved README has no source numbers, and links to the files next to it'
 });
 
 test('a feature loses an ending that only speaks about requests, and points at nothing', async () => {
+  const login = mapCode(new Map([['src/app.ts', "import express from 'express';\nconst app = express();\napp.post('/login', (req, res) => res.end());\n"]]));
   const features = async (sentence: string) => {
     const { ai } = madeUpAi(() => 0, undefined, (_text, _signal, instructions = '') => (instructions.startsWith('You rewrite') ? { sentence } : instructions.startsWith('You plan') ? { part1: [1, 2] } : { sentences: [{ facts: [1], sentence }, { facts: [1], sentence }] }));
-    const { sections } = await writeDocument(ai.ask, { kind: 'readme', reader: 'developer' }, [], map, new AbortController().signal);
+    const { sections } = await writeDocument(ai.ask, { kind: 'readme', reader: 'developer' }, [], login, new AbortController().signal);
     return sections.flatMap((s) => s.sentences.map((x) => x.text));
   };
   assert.deepEqual(await features('People can add notes by sending POST requests to specific endpoints.'), ['People can add notes.']);

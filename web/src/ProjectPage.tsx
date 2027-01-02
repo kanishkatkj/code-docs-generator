@@ -68,6 +68,9 @@ function Explorer({ project, guest, onAnswers }: { project: Project; guest: bool
           {project.repo ? <a href={`https://github.com/${project.repo}`} target="_blank" rel="noreferrer">{project.repo}</a> : project.origin === 'folder' ? 'From a folder' : 'From a ZIP file'}
           {project.commit && <>, version <code>{project.commit.slice(0, 7)}</code></>}
         </p>
+        {project.example && view !== 'reports' && (
+          <p className="example">This is an example, so you can look around. An AI read its code and wrote <Link to="?view=reports">its documents</Link>, and nobody corrected them. This copy is yours: you can change or delete anything in it.</p>
+        )}
         {map.problems.length > 0 && view !== 'missing' && (
           <p className="warning">{plural(map.problems.length, 'part')} of this code could not be worked out. <Link to="?view=missing">See what's missing</Link></p>
         )}

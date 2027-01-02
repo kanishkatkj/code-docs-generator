@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { actions } from './actions.ts';
 import type { Ai } from './ai.ts';
 import type { Db } from './db.ts';
 import { hasReader, type Kind, type Part, type Reader, type Written } from './documents/readers.ts';
@@ -47,7 +48,7 @@ const STYLES: Record<Reader, Style> = {
   recruiter: {
     how: 'The reader is a recruiter who is not a programmer but knows the names of common technologies. Say what was built and which technology or method it uses. No praise, and nothing about the person who made it.',
     sections: [['What was built', 'what the program does'], ['Technology and methods', 'the technologies and methods it uses, and for what'], ['Care for safety and errors', 'how it protects data and handles mistakes']],
-    most: 5,
+    most: 5, nameless: true,
   },
   business: {
     how: `The reader is a salesperson who has to explain this to customers. Say what the product does for the people who use it. No praise and no promises. ${PLAIN}`,
@@ -186,7 +187,7 @@ function numbersIn(s: string): string[] {
 const CODE_NAMES = /[`{}<>=_]|\(\)|\w\/\w|(^|\s)\/\w|\.(?:[cm]?[jt]sx?|json|sql|env)\b|\b[a-z]+[A-Z]\w*|\b(GET|POST|PUT|PATCH|DELETE)\b/;
 
 /** Points at something the reader of a README can't see. */
-const EMPTY = /\b(these|those|this|such|specific|following|certain) ((types?|kinds?) of )?(requests?|methods?|endpoints?|features?|actions?)\b/i;
+const EMPTY = /\b(send|make)s? (the program )?requests?\b|\b(these|those|this|such|specific|following|certain) ((types?|kinds?) of )?(requests?|methods?|endpoints?|features?|actions?)\b/i;
 
 /** Without an ending like "by sending requests to specific endpoints", which says nothing and is in many sentences about requests. */
 const shorter = (s: string) => s.replace(/,? (by|through|using|via|with) ((sending|making|using) )?([\w-]+ ){0,4}(requests?|endpoints?|api)\b[^,]*$/i, '').replace(/[^.!?]$/, '$&.');
@@ -206,11 +207,11 @@ export async function writeDocument(ai: Ai['ask'], order: Order, facts: KnownFac
   const outline = order.kind === 'summary' || order.kind === 'report' ? undefined : OUTLINES[order.kind];
   const style = outline?.style ?? STYLES[order.reader];
   // SQL files tell how the tables changed over time. The map knows how they are now.
-  const known = [...mapFacts(map), ...facts.filter((f) => !ORGANIZATION.test(f.statement) && !REASON.test(f.statement) && !BUILDING.test(f.file) && !(style.plain && SHAPE.test(f.statement)) && !(map.tables?.length && f.file.endsWith('.sql')))];
+  const known = [...mapFacts(map), ...facts.filter((f) => !ORGANIZATION.test(f.statement) && !WIRING.test(f.statement) && !REASON.test(f.statement) && !BUILDING.test(f.file) && !(style.plain && SHAPE.test(f.statement)) && !(map.tables?.length && f.file.endsWith('.sql')))];
   const tools = toolsFor(ai, style, order.about ? `The reader: ${order.about}\n\n` : '', map, signal);
   const offered = new Set<KnownFact>();
   const offer = (from: KnownFact[]) => choose(from, map).map((f) => { offered.add(f); return f; });
-  const sections = !known.length ? [] : outline ? await longSections(tools, outline, known, offer, map) : await shortSections(tools, style, order.kind, offer(known));
+  const sections = !known.length ? [] : outline ? await longSections(tools, outline, known, offer, map) : await shortSections(tools, style, order.kind, known, offer);
 
   // Sources are numbered in the order they appear in the text.
   const shown = [...new Set(sections.flatMap((s) => s.sentences.flatMap((x) => x.facts)))];
@@ -221,11 +222,35 @@ export async function writeDocument(ai: Ai['ask'], order: Order, facts: KnownFac
   };
 }
 
-async function shortSections({ plan, retell }: Tools, style: Style, kind: Kind, offered: KnownFact[]): Promise<KeptSection[]> {
+/** What the AI chooses from for one part of a short text. From a longer list, a small model mostly takes the first ones. */
+const MAX_CHOICE = 60;
+
+async function shortSections({ plan, retell }: Tools, style: Style, kind: Kind, known: KnownFact[], offer: (from: KnownFact[]) => KnownFact[]): Promise<KeptSection[]> {
   const parts: Style['sections'] = kind === 'summary' ? [['In short', 'what the program is for, what people can do with it, and the one or two most important things about how it works']] : style.sections;
-  const chosen = await plan(parts, offered, kind === 'summary' ? 3 : 2);
   const sections: KeptSection[] = [];
-  for (const [n, [title, topic]] of parts.entries()) sections.push({ title, sentences: await retell(topic, chosen[n]) });
+  const used = new Set<KnownFact>();
+  const requests = known.filter((f) => f.statement.startsWith(REQUESTS));
+  const others = known.filter((f) => !requests.includes(f) && !PLUMBING.test(f.statement) && !HELPING.test(f.file));
+  for (const [n, [title, topic]] of parts.entries()) {
+    const simple = style.plain || style.nameless;
+    const sentences: Kept[] = [];
+    // The first part says what the program is for, and what people can do with it says that best.
+    if (!n) {
+      const { said, unclear } = canDo(offer(requests));
+      sentences.push(...said.slice(0, style.most));
+      for (const f of unclear.slice(0, Math.min(2, style.most - sentences.length))) sentences.push(...await retell('one thing people can do with the program. Write one short sentence that starts with "People can" and says what they do, like "People can log in and out"', [f], 1, 1));
+    }
+    const fits = others.filter((f) => !used.has(f) && !((!n || simple) && TUNING.test(f.statement)));
+    const best = /safe|safety|protects/i.test(title) ? SAFE : /rules|limits|promising/i.test(title) ? LIMITS : title === 'Data' ? KEPT : /technology/i.test(title) ? TECHNOLOGY : undefined;
+    const good = best ? fits.filter((f) => best.test(f.statement)) : [];
+    const left = good.length >= 3 ? good : fits;
+    const room = style.most - sentences.length;
+    // For someone who doesn't program, details about the inside would only get in the way of what people can do.
+    const enough = !room || (simple && sentences.length >= 3);
+    const [chosen] = left.length && !enough ? await plan([[title, topic]], offer(left).slice(0, MAX_CHOICE), Math.min(room, n ? 2 : 1), room) : [[]];
+    chosen.forEach((f) => used.add(f));
+    sections.push({ title, sentences: [...sentences, ...await retell(topic, chosen)] });
+  }
   return sections.filter((s) => s.sentences.length);
 }
 
@@ -239,23 +264,27 @@ async function longSections({ plan, retell }: Tools, { topics, perFolder, abstra
   if (features) {
     const requests = offer(known.filter((f) => f.statement.startsWith(REQUESTS)).slice(0, 8));
     requests.forEach((f) => used.add(f));
-    const sentences: Kept[] = [];
+    const { said, unclear } = canDo(requests);
+    const sentences = said.map((s) => ({ ...s, text: s.text.replace(/^People can ./, (w) => w.at(-1)!.toUpperCase()) }));
     // One at a time, so each subject gets its own line.
-    for (const f of requests) sentences.push(...(await retell('one line of a list of features. Start with a verb and name the thing, like "Add, change and delete notes"', [f], 1, 1)));
+    for (const f of unclear) sentences.push(...(await retell('one line of a list of features. Start with a verb and name the thing, like "Add, change and delete notes"', [f], 1, 1)));
     sections.push({ part: 'features', title: 'Features', sentences });
   }
   // One at a time. A small model that plans all of them together leaves the later ones nearly empty.
   for (const { part, title, about, least, most, not, best, lead } of topics) {
     // The list already says what the program is for, better than a text made of what is left.
     if (features && sections[0].sentences.length) break;
-    const fits = known.filter((f) => !used.has(f) && !not.some((n) => n.test(f.statement)) && !(lead && HELPING.test(f.file)));
-    const first = lead ? offer(known.filter((f) => f.statement.startsWith(REQUESTS)).slice(0, 6)) : [];
+    // Requests are told by the rule below. Retold by the AI, a list of them gets addresses and methods that don't exist.
+    const fits = known.filter((f) => !used.has(f) && !f.statement.startsWith(REQUESTS) && !not.some((n) => n.test(f.statement)) && !(lead && (HELPING.test(f.file) || TUNING.test(f.statement))));
+    const { said, unclear } = lead ? canDo(offer(known.filter((f) => f.statement.startsWith(REQUESTS)))) : { said: [], unclear: [] };
+    const sentences = said.slice(0, 5);
+    const first = unclear.slice(0, sentences.length ? 1 : 3);
     const good = best ? fits.filter((f) => best.test(f.statement)) : [];
-    const left = (good.length >= 3 ? good : fits).filter((f) => !f.statement.startsWith(REQUESTS) || !lead);
-    if (!first.length && !left.length) continue;
+    const left = good.length >= 3 ? good : fits;
+    if (!sentences.length && !first.length && !left.length) continue;
     const chosen = [...first, ...(left.length ? await plan([[title, about]], offer(left), least, most) : [[]])[0]];
-    chosen.forEach((f) => used.add(f));
-    sections.push({ part, title, sentences: await retell(about, chosen) });
+    [...chosen, ...sentences.flatMap((s) => s.facts)].forEach((f) => used.add(f));
+    sections.push({ part, title, sentences: [...sentences, ...await retell(about, chosen)] });
   }
 
   const lines = new Map(map.files.map((f) => [f.file, f.lines]));
@@ -275,12 +304,11 @@ async function longSections({ plan, retell }: Tools, { topics, perFolder, abstra
   if (!abstract) return sections.filter((s) => s.sentences.length);
   // Only from what the paper says, so the abstract can't promise anything that isn't in it.
   const told = [...new Set(sections.flatMap((s) => s.sentences.flatMap((x) => x.facts)))].filter((f) => !PLUMBING.test(f.statement) && !INSIDE.test(f.statement));
-  const requests = told.filter((f) => f.statement.startsWith(REQUESTS)).slice(0, 2);
-  const others = told.filter((f) => !requests.includes(f));
+  const { said } = canDo(told.filter((f) => f.statement.startsWith(REQUESTS)));
+  const others = told.filter((f) => !f.statement.startsWith(REQUESTS) && !TUNING.test(f.statement));
   const about = 'what the program is for, what people can do with it, and how it works in general';
   const [more] = others.length ? await plan([['Abstract', about]], offer(others), 3, 4) : [[]];
-  const short = [...requests, ...more];
-  sections.unshift({ part: 'abstract', title: 'Abstract', sentences: await retell(about, short) });
+  sections.unshift({ part: 'abstract', title: 'Abstract', sentences: [...said.slice(0, 3), ...await retell(about, more)] });
   return sections.filter((s) => s.sentences.length);
 }
 
@@ -352,12 +380,21 @@ function toolsFor(ai: Ai['ask'], style: Style, reader: string, map: CodeMap, sig
 /** One of these holds several things people can do, so it can be told in several sentences. */
 const REQUESTS = 'People can send the program these requests:';
 
+/** What people can do, as far as a rule can tell it. The AI has to say it for the others, like logging in. */
+function canDo(requests: KnownFact[]): { said: Kept[]; unclear: KnownFact[] } {
+  const said = actions(requests.map((f) => f.statement.slice(REQUESTS.length + 1, -1).split(', '))).map(({ text, from }) => ({ text, facts: from.map((i) => requests[i]) }));
+  const clear = new Set(said.flatMap((s) => s.facts));
+  return { said, unclear: requests.filter((f) => !clear.has(f)) };
+}
+
 /** What people can ask the program to do, and what it stores. The map knows this exactly, so no AI has to check it. */
 function mapFacts(map: CodeMap): KnownFact[] {
   // Routes that only exist sometimes, like documentation during development, are left out, because a sentence would promise them.
   // The others are put together for each subject, or a text would tell every address in a sentence of its own. In /articles/:id/comments, the subject is comments.
   const subject = (path: string) => /\/:[^/]+\/([^/:]+)/.exec(path)?.[1] ?? '';
-  const routes = [...Map.groupBy(map.routes.filter((r) => r.method !== 'OPTIONS' && !r.conditional && /\w/.test(r.path)), (r) => `${r.file}\n${subject(r.path)}`).values()].flatMap((all) => {
+  const accounts = (all: CodeMap['routes']) => all.every((r) => ACCOUNTS.test(r.path));
+  // Subjects with the most addresses come first, because they say the most about what the program is for. Nearly every program has accounts, so those come last.
+  const routes = [...Map.groupBy(map.routes.filter((r) => r.method !== 'OPTIONS' && !r.conditional && /\w/.test(r.path) && !ALIVE.test(r.path)), (r) => `${r.file}\n${subject(r.path)}`).values()].sort((a, b) => Number(accounts(a)) - Number(accounts(b)) || b.length - a.length).flatMap((all) => {
     const { file } = all[0];
     const names = [...new Set(all.map((r) => `${r.method} ${r.path}`))];
     return Array.from({ length: Math.ceil(names.length / 8) }, (_, i): KnownFact => {
@@ -370,10 +407,15 @@ function mapFacts(map: CodeMap): KnownFact[] {
   return [...routes.slice(0, 20), ...tables.slice(0, 20)];
 }
 
+const ACCOUNTS = /\/(auth\w*|users?|accounts?|sessions?|log-?in|log-?out|sign-?(in|up|out)|register|me|profile|passwords?|tokens?)(\/|$)/i;
+/** Settings of the inner workings. In plain words they turn into something wrong, like tokens into words. */
+const TUNING = /\b(\d+ tokens|tokens? (limit|count|budget)|number of tokens|batch\w*|constant|prefix|context|components?|hooks?|props?|states?|superclass|parallelism|workers?)\b/i;
+/** Only for machines that watch if the program runs. */
+const ALIVE = /\/(health\w*|status|ping|ready|live|version)$/i;
 /** A reason or a promise. Code shows what happens, and hardly ever why. */
 const REASON = /\b(ensur(e|es|ing)|compatibility|maintainab\w*|scalab\w*|performance|best practices?)\b/i;
 /** Only matters to people who build or change the code. */
-const BUILDING = /(^|\/)(bin|scripts)\/|(^|\/)\.\w+rc(\.\w+)?$|\.(config|preset|setup)\.\w+$/;
+const BUILDING = /(^|\/)(bin|scripts|evals?|benchmarks?)\/|(^|\/)\.\w+rc(\.\w+)?$|\.(config|preset|setup)\.\w+$/;
 /** Describes the shape of the code. Retold in plain words, it says nothing. */
 const SHAPE = /\b(interface|class|constructor|types?|typed|instance|index|property|properties|module|router|object|typescript|javascript|fields?|pattern|endpoint)\b/i;
 
@@ -382,6 +424,8 @@ const PLUMBING = /\b(config\w*|environment|logg\w+|container|inject\w*|instances
 /** Files that say little about what a program is for. */
 const HELPING = /(^|\/)(config|utils?|helpers?|plugins?|types?|constants?)(\/|\.)|(^|\/)index\.\w+$/i;
 const LIMITS = /\b(if|only|must|not|unless|without|requires?|reject\w*|den(y|ies)|limit\w*|maximum|minimum|at (least|most)|fails?|invalid|checks?|verifies|permissions?|rights|expires?)\b/i;
+const SAFE = /\b(passwords?|sessions?|log(s|ged)? (in|out)|hash\w*|permissions?|rights|origin|secrets?|expir\w+|invalid|errors?|fails?|private|credentials?|confirm\w*)\b/i;
+const TECHNOLOGY = /\b(ai|language model|models?|databases?|postgres\w*|sql|cach\w+|hash\w*|encrypt\w*|vectors?|embed\w*|stream\w*|queues?|smtp|emails?|pdfs?|ocr|react|express|websockets?|jwt|api)\b/i;
 const KEPT = /\b(stor(e|es|ed|ing)|sav(e|es|ed|ing)|databases?|models?|tables?|records?|documents?|hash\w*|delet\w+|expir\w+|collections?)\b/i;
 const INSIDE = /\b(default|middleware|decorator|callback|interface)\b/i;
 
@@ -389,7 +433,7 @@ const topic = (part: Part, [title, about]: [string, string], least: number, most
 const [INTRODUCTION, STORED, RULES] = PAPER.sections;
 
 const OUTLINES: Record<Exclude<Kind, 'summary' | 'report'>, Outline> = {
-  paper: { style: PAPER, topics: [topic('introduction', INTRODUCTION, 4, 8, INSIDE), topic('data', STORED, 4, 8), topic('rules', RULES, 4, 8)], perFolder: 8, abstract: true },
+  paper: { style: PAPER, topics: [{ ...topic('introduction', INTRODUCTION, 3, 5, INSIDE, SHAPE), lead: true }, topic('data', STORED, 4, 8), topic('rules', RULES, 4, 8)], perFolder: 8, abstract: true },
   readme: { style: README, topics: [{ ...topic('introduction', README.sections[0], 3, 4, INSIDE, SHAPE), lead: true }], perFolder: 0, features: true },
   architecture: { style: PAPER, topics: [{ ...topic('introduction', ['In short', 'how the program answers a request, from checking it to storing something'], 3, 4, INSIDE, SHAPE), lead: true }, { ...topic('data', STORED, 3, 5), best: KEPT }], perFolder: 4 },
   handover: { style: PAPER, topics: [{ ...topic('introduction', INTRODUCTION, 3, 4, INSIDE, SHAPE), lead: true }, { ...topic('rules', RULES, 5, 8), best: LIMITS }], perFolder: 0 },
@@ -397,6 +441,9 @@ const OUTLINES: Record<Exclude<Kind, 'summary' | 'report'>, Outline> = {
 
 /** Says how the code is split up, and nothing about what it does. */
 const ORGANIZATION = /\b(exports?|exported|imports?|imported|modular|default export|part of a larger)\b/i;
+
+/** Which function uses which, or the shape of a type. Without the code next to it, that says nothing. */
+const WIRING = /\bfrom (the )?`?[\w./-]+\.[cm]?[jt]sx?\b|\b(interface|typescript type)\b/i;
 
 /** As many facts as fit, taken in turns from every file, so one long file can't push out the rest. The most used files come first. */
 function choose(facts: KnownFact[], map: CodeMap): KnownFact[] {

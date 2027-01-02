@@ -1,23 +1,23 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
-import type { Db, Queries } from './db.ts';
+import type { Db } from './db.ts';
 import { MAX_LENGTH, MAX_SENTENCES, textsOf, type Edits } from './documents/edits.ts';
 import { MAX_ANSWER, questions, type Answers } from './documents/questions.ts';
 import { hasReader, KINDS, MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
+import { openExample } from './example.ts';
 import { downloadRepo, parseLink } from './github.ts';
 import type { Jobs } from './jobs.ts';
 import type { CodeMap } from './map/index.ts';
-import type { Mapped } from './map-worker.ts';
 import { readZip, type Skipped } from './read-zip.ts';
 import { runMap } from './run-map.ts';
+import { checkRoom, saveProject, type New } from './save.ts';
 import { hideSecrets, type Hidden } from './secrets.ts';
 import { UserError } from './user-error.ts';
 
 export const MAX_ZIP_MB = 50;
-const MAX_PROJECTS = 20;
 
 /** A project in a list. */
 export interface ProjectInfo {
@@ -25,6 +25,8 @@ export interface ProjectInfo {
   name: string;
   origin: 'github' | 'zip' | 'folder';
   repo: string | null;
+  /** The ready-made one. */
+  example: boolean;
   createdAt: string;
 }
 
@@ -48,6 +50,8 @@ interface Options {
   addLimit: number;
   /** Seconds allowed for mapping one project. */
   mapSeconds?: number;
+  /** The file with the ready-made example. */
+  example?: URL;
   /** Without it, files can't be read by the AI. */
   jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
 }
@@ -94,12 +98,10 @@ const Order = z.object({
   about: z.string().transform((s) => s.replaceAll('\0', '').replace(/\s+/g, ' ').trim()).pipe(z.string().max(MAX_ABOUT)).default(''),
 });
 
-type New = Mapped & { userId: string; name: string; origin: ProjectInfo['origin']; repo?: string; commit?: string; skipped: Skipped[] };
-
-const INFO = 'p.id, p.name, p.origin, p.repo, p.created_at AS "createdAt"';
+const INFO = 'p.id, p.name, p.origin, p.repo, p.example, p.created_at AS "createdAt"';
 
 /** All routes here need `requireUser` before them. Every query asks for the person's own projects only. */
-export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: Options) {
+export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, example, jobs }: Options) {
   const router = express.Router();
 
   let busy = 0;
@@ -134,11 +136,13 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
   router.post('/github', limiter, hasRoom, takeTurn, async (req, res) => {
     if (typeof req.body?.link !== 'string') throw new UserError(400, 'Paste a GitHub link.');
     const { signal, user } = res.locals;
-    const { owner, name, ref } = parseLink(req.body.link);
-    const { files, skipped, comment } = await readZip(await downloadRepo({ owner, name, ref }, get, signal));
-    const mapped = await runMap(files, signal, mapSeconds);
-    const id = await save(db, { ...mapped, userId: user.id, name, origin: 'github', repo: `${owner}/${name}`, commit: comment, skipped });
+    const id = await addRepo({ db, get, mapSeconds }, user.id, req.body.link, signal);
     res.status(201).json(await find(db, user.id, id));
+  });
+
+  /** Gives the person their own copy of the ready-made example, so they can change everything in it. */
+  router.post('/example', limiter, async (_req, res) => {
+    res.json({ id: await openExample(db, res.locals.user.id, example) });
   });
 
   /** The web page packs a chosen folder into a ZIP, so both are read the same way. */
@@ -313,27 +317,15 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
   return router;
 }
 
-async function checkRoom(db: Queries, userId: string): Promise<void> {
-  const { rows } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM projects WHERE user_id = $1', [userId]);
-  if (rows[0].count >= MAX_PROJECTS) throw new UserError(409, `You have ${MAX_PROJECTS} projects, which is the limit. Delete one first.`);
+/** Downloads a public project from GitHub and saves it for this person. */
+export async function addRepo({ db, get, mapSeconds }: Pick<Options, 'db' | 'get' | 'mapSeconds'>, userId: string, link: string, signal: AbortSignal): Promise<string> {
+  const { owner, name, ref } = parseLink(link);
+  const { files, skipped, comment } = await readZip(await downloadRepo({ owner, name, ref }, get, signal));
+  const mapped = await runMap(files, signal, mapSeconds);
+  return save(db, { ...mapped, userId, name, origin: 'github', repo: `${owner}/${name}`, commit: comment, skipped });
 }
 
-function save(db: Db, p: New): Promise<string> {
-  return db.transaction(async (tx) => {
-    // Locks the person's row, so two uploads at the same moment can't both take the last place.
-    const { rows } = await tx.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [p.userId]);
-    if (!rows.length) throw new UserError(401, 'You logged in while this was being read. Add the project again.');
-    await checkRoom(tx, p.userId);
-    const { rows: [project] } = await tx.query<{ id: string }>('INSERT INTO projects (user_id, name, origin, repo) VALUES ($1, $2, $3, $4) RETURNING id', [p.userId, p.name, p.origin, p.repo ?? null]);
-    const { rows: [snapshot] } = await tx.query<{ id: string }>(
-      'INSERT INTO snapshots (project_id, commit_sha, map, skipped, hidden) VALUES ($1, $2, $3::text::json, $4::text::json, $5::text::json) RETURNING id',
-      [project.id, p.commit || null, JSON.stringify(p.map), JSON.stringify(p.skipped), JSON.stringify(p.hidden)]);
-    const contents = [...p.files.values()];
-    await tx.query('INSERT INTO files (snapshot_id, path, content_hash, content) SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[])',
-      [snapshot.id, [...p.files.keys()], contents.map((c) => createHash('sha256').update(c).digest('hex')), contents]);
-    return project.id;
-  });
-}
+const save = (db: Db, project: New) => db.transaction(async (tx) => (await saveProject(tx, project)).id);
 
 /** A project with its newest version. */
 async function find(db: Db, userId: string, id: string): Promise<Project | undefined> {

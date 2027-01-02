@@ -20,7 +20,7 @@ const files = new Map([
 const map = mapCode(files);
 const fact = (statement: string, file: string): KnownFact => ({ statement, file, lines: [1, 2] });
 const FACTS = [
-  ...Array.from({ length: 6 }, (_, i) => fact(`Items have rule ${i + 10}.`, 'src/app.ts')),
+  ...Array.from({ length: 12 }, (_, i) => fact(`Items have rule ${i + 10}.`, 'src/app.ts')),
   ...Array.from({ length: 9 }, (_, i) => fact(`Names have limit ${i + 50}.`, 'src/data/save.ts')),
 ];
 type Writer = (facts: string[]) => { facts: number[]; sentence: string }[];
@@ -46,7 +46,7 @@ test('the abstract only has facts that the paper tells, and starts with what peo
   const [abstract, ...rest] = written.sections;
   const told = new Set(rest.flatMap((s) => s.sentences.flatMap((x) => x.sources)));
   assert.ok(abstract.sentences.every((s) => s.sources.every((n) => told.has(n))));
-  assert.match(abstract.sentences[0].text, /POST \/items/);
+  assert.equal(abstract.sentences[0].text, 'People can see and add items.');
 });
 
 test('a sentence says where something happens', async () => {

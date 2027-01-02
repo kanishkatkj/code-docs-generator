@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AddProject } from './AddProject.tsx';
 import type { User } from './api.ts';
+import { ExampleButton } from './ExampleButton.tsx';
 
 export function Welcome({ deleted, onUser }: { deleted: boolean; onUser: (user: User) => void }) {
   useEffect(() => { document.title = 'Code docs'; }, []);
@@ -11,6 +12,7 @@ export function Welcome({ deleted, onUser }: { deleted: boolean; onUser: (user: 
         {deleted && <p role="status" className="warning">Your account and everything in it was deleted.</p>}
         <h1>Find your way around a codebase</h1>
         <p>Add a project to get an overview with diagrams, and a map of its routes, settings and files. Every entry opens the lines of code behind it.</p>
+        <ExampleButton user={null} onUser={onUser} />
         <AddProject user={null} onUser={onUser} />
         <p className="small">You don't need an account. Without one, a project is only in this browser and is deleted after a day. <Link to="/signup">Create an account</Link> to keep your projects.</p>
         <p className="small">Works with JavaScript and TypeScript. Route lists need Express. Your code is read, never run.</p>

@@ -12,7 +12,10 @@ app.post('/login', (req, res) => res.end());
 app.get('/items', (req, res) => res.end());
 `;
 const map = mapCode(new Map([['src/app.ts', CODE], ['src/save.ts', "import './app.ts';\nexport const save = () => 1;"]]));
+/** Without requests, so the AI chooses from the first fact on. */
+const quiet = mapCode(new Map([['src/app.ts', "import express from 'express';\nexport const app = express();"], ['src/save.ts', "import './app.ts';\nexport const save = () => 1;"]]));
 const FACTS: KnownFact[] = [
+  { statement: 'People can log in.', file: 'src/app.ts', lines: [3, 4] },
   { statement: 'Items are kept for 30 days.', file: 'src/save.ts', lines: [2, 2] },
   { statement: 'The file exports a save function.', file: 'src/save.ts', lines: [2, 2] },
   { statement: 'A name can have 80 letters.', file: 'src/save.ts', lines: [1, 2] },
@@ -27,7 +30,7 @@ function run(order: Order, plan: object, sentences: Draft[], check?: (text: stri
     if (/^You rewrite/.test(instructions)) return { sentence: simpler };
     return { sentences: sentences.map(([f, sentence]) => ({ facts: f, sentence })) };
   });
-  return writeDocument(ai.ask, order, facts, map, new AbortController().signal).then((result) => ({ ...result, prompts }));
+  return writeDocument(ai.ask, order, facts, quiet, new AbortController().signal).then((result) => ({ ...result, prompts }));
 }
 const summary: Order = { kind: 'summary', reader: 'developer' };
 
@@ -37,11 +40,28 @@ test('a sentence leads to the facts it was made from, numbered in the order of t
   assert.deepEqual(d.sources.map((s) => [s.file, s.lines]), [['src/save.ts', [1, 2]], ['src/app.ts', [3, 4]], ['src/save.ts', [2, 2]]]);
 });
 
-test('the requests come from the map, and facts about how files are organized are not offered', async () => {
+test('facts about how files are organized are not offered', async () => {
   const { prompts, facts } = await run(summary, { part1: [1, 2, 3] }, [[[1], 'Ok.']]);
-  assert.match(prompts[0].text, /1\. People can send the program these requests: POST \/login, GET \/items\./);
+  assert.match(prompts[0].text, /1\. People can log in\./);
   assert.ok(!prompts[0].text.includes('exports a save function'));
   assert.equal(facts, 3);
+});
+
+test('a text starts with what people can do, which needs no AI when it is clear from the requests', async () => {
+  const own = (code: string) => mapCode(new Map([['src/app.ts', `import express from 'express';\nconst app = express();\n${code}`]]));
+  const end = '(req, res) => res.end());\n';
+  const clear = own(['notes', 'tags', 'lists'].map((x, i) => `app.get('/${x}', ${end}${i ? '' : `app.post('/notes', ${end}app.get('/health', ${end}`}`).join('') + `app.get('/notes/:id/files', ${end}app.delete('/notes/:id/files/:file', ${end}`);
+  const silent = madeUpAi(() => 0);
+  const d = await writeDocument(silent.ai.ask, { kind: 'summary', reader: 'plain' }, FACTS, clear, new AbortController().signal);
+  assert.deepEqual(d.sections[0].sentences.map((s) => s.text), ['People can see and add notes.', 'People can see and delete files for notes.', 'People can see tags and lists.']);
+  assert.equal(silent.prompts.length, 0);
+  assert.ok(d.sources.every((s) => s.file === 'src/app.ts') && !JSON.stringify(d).includes('/health'));
+
+  // Logging in follows no rule, so the AI says it, and it is checked like every sentence.
+  const { ai, prompts } = madeUpAi(() => 0, undefined, (_t, _s, instructions = '') => (instructions.startsWith('You plan') ? { part1: [2] } : { sentences: [{ facts: [1], sentence: instructions.includes('one thing people can do') ? 'People can log in.' : 'Names are short.' }] }));
+  const login = await writeDocument(ai.ask, summary, FACTS, own(`app.post('/login', ${end}`), new AbortController().signal);
+  assert.deepEqual(login.sections[0].sentences.map((s) => s.text), ['People can log in.', 'Names are short.']);
+  assert.equal(prompts.filter((p) => p.purpose === 'check').length, 2);
 });
 
 test('each sentence is checked with its own facts only, and left out when they do not prove it', async () => {
@@ -83,7 +103,7 @@ test('a long list of facts is shortened, with some from every file, and the repo
   const d = await run(summary, { part1: [1, 2, 3] }, [[[1], 'Ok.']], undefined, many);
   assert.ok(d.offered < d.facts && d.prompts[0].text.length < 25_000);
   assert.ok(d.prompts[0].text.includes('a.ts has rule') && d.prompts[0].text.includes('b.ts has rule'));
-  assert.match(toMarkdown(report({ name: 'shop', map }, summary, d)), /could choose from \d+ of 601 facts/);
+  assert.match(toMarkdown(report({ name: 'shop', map }, summary, d)), /could choose from \d+ of 600 facts/);
 });
 
 test('the words of the user about the reader are data, not instructions', async () => {
@@ -93,7 +113,7 @@ test('the words of the user about the reader are data, not instructions', async 
 
 test('a report has the tables and pictures that fit its reader', async () => {
   const two = mapCode(new Map([['server/app.ts', CODE], ['web/page.ts', "import '../server/app.ts';"]]));
-  const written = { sections: [{ title: 'What it does', sentences: [{ text: 'You can use `save`', sources: [1] }, { text: 'It ends.', sources: [1] }] }], sources: [FACTS[0]], facts: 1, offered: 1, left: 2 };
+  const written = { sections: [{ title: 'What it does', sentences: [{ text: 'You can use `save`', sources: [1] }, { text: 'It ends.', sources: [1] }] }], sources: [FACTS[1]], facts: 1, offered: 1, left: 2 };
   const titles = (reader: Order['reader'], kind: Order['kind'] = 'report') => report({ name: 'shop', map: two }, { kind, reader }, written).sections.map((s) => s.title);
   assert.deepEqual(titles('child'), ['What it does', 'A picture of its parts', 'Where this comes from']);
   assert.deepEqual(titles('older'), ['What it does', 'In numbers', 'A picture of its parts', 'Where this comes from']);
@@ -116,7 +136,7 @@ test('a sentence with technical words gets one more try, which is checked too', 
 
 test('SQL files, build settings, reasons and, for some readers, the shape of the code are not offered', async () => {
   const withTable = mapCode(new Map([['a.sql', 'CREATE TABLE items (id int, name text); CREATE TABLE _ab (a int);']]));
-  const facts = [{ statement: 'The items table is dropped.', file: 'a.sql' }, { statement: 'Tests run in node.', file: 'jest.config.ts' }, { statement: 'Options are set to ensure compatibility.', file: 'b.ts' }, { statement: 'The Item interface has a name.', file: 'b.ts' }, { statement: 'Items stay.', file: 'b.ts' }].map((f): KnownFact => ({ ...f, lines: [1, 1] }));
+  const facts = [{ statement: 'The items table is dropped.', file: 'a.sql' }, { statement: 'Tests run in node.', file: 'jest.config.ts' }, { statement: 'Options are set to ensure compatibility.', file: 'b.ts' }, { statement: 'The Item interface has a name.', file: 'b.ts' }, { statement: 'It uses save from b.ts.', file: 'c.ts' }, { statement: 'Run it to measure the speed.', file: 'server/eval/run.ts' }, { statement: 'The Item class has a name.', file: 'b.ts' }, { statement: 'Items stay.', file: 'b.ts' }].map((f): KnownFact => ({ ...f, lines: [1, 1] }));
   for (const [reader, known] of [['developer', 3], ['child', 2]] as const) {
     const { ai } = madeUpAi(() => 0, undefined, (text) => (/^Facts:\n[^\d]/m.test(text) ? { part1: [1, 2, 3].slice(0, known) } : { sentences: [{ facts: [1], sentence: 'Ok.' }] }));
     assert.equal((await writeDocument(ai.ask, { kind: 'summary', reader }, facts, withTable, new AbortController().signal)).facts, known);
