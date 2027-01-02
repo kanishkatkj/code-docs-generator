@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { removeOldGuests } from '../src/auth.ts';
+import { terminalMailer } from '../src/mail.ts';
 import { db, startServer } from './server.ts';
 
 const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))) as Uint8Array<ArrayBuffer>;
@@ -136,9 +137,10 @@ test('tries are limited, and new guests share the limit for adding projects', as
 
 test('says if GitHub can be used, and blocks sign-ins from other websites', async (t) => {
   const on = await startServer(t);
-  const off = await startServer(t, undefined, { github: undefined });
-  assert.deepEqual((await on.visitor().raw('/api/auth/options')).body, { github: true });
-  assert.deepEqual((await off.visitor().raw('/api/auth/options')).body, { github: false });
+  const off = await startServer(t, undefined, { github: undefined, mailer: terminalMailer });
+  assert.deepEqual((await on.visitor().raw('/api/auth/options')).body, { github: true, reset: 'off' });
+  assert.deepEqual((await off.visitor().raw('/api/auth/options')).body, { github: false, reset: 'terminal' });
+  assert.equal((await on.visitor().post('/auth/forgot', { email: 'a@example.com' })).status, 503);
   assert.equal((await on.visitor().raw('/api/auth/guest', { method: 'POST', headers: { origin: 'https://evil.com' } })).status, 403);
 });
 

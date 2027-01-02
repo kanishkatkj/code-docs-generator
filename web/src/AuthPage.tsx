@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, messageOf, type User } from './api.ts';
+import { api, messageOf, type Options, type User } from './api.ts';
+import { PasswordField } from './PasswordField.tsx';
 
 const PROBLEMS: Record<string, string> = {
   expired: 'That sign-in took too long or was started in another browser. Try again.',
@@ -19,14 +20,13 @@ export function AuthPage({ mode, guest, onUser }: { mode: 'login' | 'signup'; gu
   const [params] = useSearchParams();
   const [problem, setProblem] = useState(PROBLEMS[params.get('signin') ?? ''] ?? '');
   const [busy, setBusy] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const [github, setGithub] = useState(false);
+  const [options, setOptions] = useState<Options>();
   const { title, button, other, to, link } = TEXTS[mode];
 
   useEffect(() => {
     document.title = `${title} · Code docs`;
-    // Without an answer the button stays hidden, and the form still works.
-    api.options().then((o) => setGithub(o.github), () => {});
+    // Without an answer the extras stay hidden, and the form still works.
+    api.options().then(setOptions, () => {});
   }, [title]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -48,13 +48,12 @@ export function AuthPage({ mode, guest, onUser }: { mode: 'login' | 'signup'; gu
       {guest && <p>The projects you added as a guest will move to your account.</p>}
       <form onSubmit={submit}>
         <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-        <label>Password<input name="password" type={visible ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} minLength={8} required aria-describedby={mode === 'signup' ? 'rule' : undefined} /></label>
-        {mode === 'signup' && <p id="rule" className="small">At least 8 characters. There's no way to reset a forgotten password yet, so save it somewhere.</p>}
-        <label className="check"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />Show password</label>
+        <PasswordField isNew={mode === 'signup'} note={options?.reset === 'off' && "A forgotten password can't be replaced on this site yet, so save it somewhere."} />
         {problem && <p className="problem" role="alert">{problem}</p>}
         <button className="button" disabled={busy}>{button}</button>
       </form>
-      {github && <a className="button plain" href="/api/auth/github">Continue with GitHub</a>}
+      {mode === 'login' && options && options.reset !== 'off' && <p><Link to="/forgot">Forgot your password?</Link></p>}
+      {options?.github && <a className="button plain" href="/api/auth/github">Continue with GitHub</a>}
       <p>{other} <Link to={to}>{link}</Link></p>
       {!guest && <p>Or <Link to="/">use it without an account</Link>.</p>}
     </main>

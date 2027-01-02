@@ -41,6 +41,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - Add a project from a public GitHub link, a folder on your computer or a ZIP file
 - Use it without an account. Then a project is only in your browser, and is deleted after a day
 - Or make an account with an email and password, or with GitHub, to keep your projects
+- Choose a new password with a link by email if you forgot yours, or delete your account with everything in it
 - Get an overview with tables of its routes, settings, packages, most used files and database tables, a chart of where most of the code is, and up to four diagrams. You can download it as a PDF, or as a Markdown file where GitHub shows the diagrams as pictures
 - See its routes, and what a request passes through before it gets there, like a login check
 - Follow a request step by step: its checks, the function that answers it, and the other functions and tables it can use
@@ -206,6 +207,12 @@ A project can come from anyone, so:
 - From a folder, files like `.env` and installed packages aren't even sent. The server only gets their names, so it can say what was left out.
 - People only see their own projects.
 
+## Accounts
+
+If you forget your password, you get a link by email. It works once, for an hour, and a new password logs out every other device. The page says the same thing whether or not the email has an account, so nobody can use it to find out who signed up. Only a hash of the link is saved, like for a login.
+
+Deleting an account asks for the password again, in case someone else is at your computer. People who use GitHub have no password here, so they type their name. Projects, code, documents and shared links are deleted right away. The test for this looks up every table in the database, so a new one can't be forgotten.
+
 ## Running it
 
 You'll need Node 24 or newer. There's no database to set up, since a small Postgres runs inside the app.
@@ -241,6 +248,8 @@ If you also want the "Continue with GitHub" button, you need a GitHub App. It's 
 3. Copy `.env.example` to `.env`, and fill in the client ID and a client secret from the app's page.
 4. Start the app again.
 
+On your own computer no email service is set up, so the link for a new password appears in the terminal where the app is running. To send real emails, set `SMTP_URL` and `MAIL_FROM` in `.env`. Any email service with SMTP should work. So far I've only tried it with a stand-in mail server in a test.
+
 What you add is saved in the `data` folder on your own computer.
 
 To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does both on every upload, and builds the web page too. The tests use a stand-in for GitHub, so they don't need the internet.
@@ -253,13 +262,12 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 - A request can't be followed through everything. It stops where the code only describes what it will be given, which is common in projects that use dependency injection.
 - The PDF has no letters for some languages, like Chinese or Arabic. It puts a ? in their place and says so.
 - Private repos only work as a folder or ZIP.
-- A forgotten password can't be reset yet.
 - The AI is a small model. It can miss important things in a file, and it leaves out files with over 40,000 characters.
 - It isn't online yet.
 
 ## What's next
 
-1. Resetting a forgotten password, a ready-made example, and putting the app online.
+1. A ready-made example, and putting the app online.
 2. Writing only one part of a document again.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
@@ -274,7 +282,8 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
 - `server/src/secrets.ts`: hiding passwords and keys
-- `server/src/auth.ts`: accounts, guests and signing in with GitHub
+- `server/src/auth.ts`: accounts, guests, signing in with GitHub, new passwords and deleting an account
+- `server/src/mail.ts`: sending emails
 - `server/src/projects.ts`: saving, listing and deleting projects
 - `server/src/shared.ts`: what someone with a link gets
 - `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it

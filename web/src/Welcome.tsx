@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import { AddProject } from './AddProject.tsx';
 import type { User } from './api.ts';
 
-export function Welcome({ onUser }: { onUser: (user: User) => void }) {
+export function Welcome({ deleted, onUser }: { deleted: boolean; onUser: (user: User) => void }) {
   useEffect(() => { document.title = 'Code docs'; }, []);
   return (
     <main className="welcome">
       <div>
+        {deleted && <p role="status" className="warning">Your account and everything in it was deleted.</p>}
         <h1>Find your way around a codebase</h1>
         <p>Add a project to get an overview with diagrams, and a map of its routes, settings and files. Every entry opens the lines of code behind it.</p>
         <AddProject user={null} onUser={onUser} />

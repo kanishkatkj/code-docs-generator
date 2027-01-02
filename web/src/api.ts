@@ -6,6 +6,18 @@ import type { CodeMap } from '../../server/src/map/types.ts';
 
 export type { CodeMap, SharedDocument };
 
+export interface Options {
+  github: boolean;
+  /** Where the link for a new password goes. */
+  reset: 'email' | 'terminal' | 'off';
+}
+
+export interface Account {
+  /** False for people who use GitHub. */
+  password: boolean;
+  projects: number;
+}
+
 export interface User {
   name: string;
   /** Without an account. Their projects are deleted after a day. */
@@ -90,10 +102,15 @@ export const api = {
     if (err.status === 401) return undefined;
     throw err;
   }),
-  options: () => call<{ github: boolean }>('/auth/options'),
+  options: () => call<Options>('/auth/options'),
   guest: () => post<User>('/auth/guest', {}),
   signup: (email: string, password: string) => post<User>('/auth/signup', { email, password }),
   login: (email: string, password: string) => post<User>('/auth/login', { email, password }),
+  forgot: (email: string) => post<object>('/auth/forgot', { email }),
+  reset: (token: string, password: string) => post<User>('/auth/reset', { token, password }),
+  account: () => call<Account>('/auth/account'),
+  /** The proof is the password, or the name of someone who uses GitHub. */
+  deleteAccount: (proof: string) => post<void>('/auth/delete-account', { proof }),
   logout: () => call<void>('/auth/logout', { method: 'POST' }),
   projects: () => call<ProjectInfo[]>('/projects'),
   project: (id: string) => call<Project>(`/projects/${id}`),

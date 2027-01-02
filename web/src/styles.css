@@ -45,14 +45,15 @@ button:disabled { cursor: default; opacity: 0.6; }
 .top :focus-visible { outline-color: #fff; }
 .brand { flex: none; color: #fff; font-size: 21px; font-weight: 800; text-decoration: none; }
 .who { display: flex; align-items: center; gap: 14px; }
-.who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who :is(button, a) { flex: none; background: none; color: #fff; border: 1px solid #ffffff80; border-radius: 6px; padding: 5px 12px; text-decoration: none; }
 .who :is(button, a):hover { background: #ffffff20; }
+.who .me { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; display: grid; gap: 20px; }
 
 .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 40px clamp(32px, 6vw, 90px); align-items: center; max-width: 1240px; margin: 0 auto; padding: clamp(28px, 6vw, 80px) max(20px, 3vw); }
 .welcome .add { width: 100%; }
 .auth { max-width: 460px; }
+.auth p { overflow-wrap: anywhere; }
 .auth form { display: grid; gap: 16px; }
 .auth label:not(.check) { display: grid; gap: 6px; font-weight: 700; }
 .auth label input { font-weight: 400; }

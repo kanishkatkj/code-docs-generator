@@ -5,6 +5,7 @@ import { MulterError } from 'multer';
 import { authRoutes, requireUser, type GitHubApp } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Jobs } from './jobs.ts';
+import type { Mailer } from './mail.ts';
 import { MAX_ZIP_MB, projectRoutes } from './projects.ts';
 import { sharedRoutes } from './shared.ts';
 import { UserError } from './user-error.ts';
@@ -12,6 +13,7 @@ import { UserError } from './user-error.ts';
 interface Options {
   db: Db;
   github?: GitHubApp;
+  mailer?: Mailer;
   appUrl?: string;
   production?: boolean;
   /** Replaced in tests, so they don't need the internet. */
@@ -51,7 +53,7 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   }
 };
 
-export function createApp({ db, github, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, sharedLimit = 60, jobs, webDir }: Options) {
+export function createApp({ db, github, mailer, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, sharedLimit = 60, jobs, webDir }: Options) {
   const app = express();
   app.disable('x-powered-by');
   // Behind one hosting proxy, this gives the rate limiter the visitor's real address.
@@ -75,7 +77,7 @@ export function createApp({ db, github, appUrl = 'http://localhost:3001', produc
     next();
   });
   app.use(express.json({ limit: '10kb' }));
-  app.use('/api/auth', authRoutes({ db, get, github, appUrl, secureCookies: production, authLimit }));
+  app.use('/api/auth', authRoutes({ db, get, github, mailer, appUrl, secureCookies: production, authLimit }));
   app.use('/api/projects', requireUser(db), projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }));
   app.use('/api/shared', sharedRoutes({ db, sharedLimit }));
   if (webDir && existsSync(webDir)) {
