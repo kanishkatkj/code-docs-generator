@@ -26,7 +26,7 @@ interface Options {
   example?: URL;
   /** Shared documents one address can open per minute. */
   sharedLimit?: number;
-  jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
+  jobs?: Pick<Jobs, 'readProject' | 'writeDocument' | 'rewriteSection'>;
   /** Folder with the built web page. */
   webDir?: string;
 }

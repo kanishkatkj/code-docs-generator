@@ -245,6 +245,11 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .edit textarea { width: 100%; min-height: 52px; padding: 10px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--ground); color: inherit; font: inherit; resize: vertical; field-sizing: content; font-family: Backtick, 'Overpass Variable', 'Segoe UI', sans-serif; }
 .save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .share { display: grid; gap: 12px; max-width: 760px; padding: 18px 20px; background: var(--sheet); border-radius: 8px; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px 28px; }
+.compare p { margin-top: 4px; overflow-wrap: anywhere; }
+.field { display: grid; gap: 6px; max-width: 560px; }
+.field label { font-weight: 700; }
+.field select { min-width: 0; min-height: 46px; padding: 8px 14px; border: 1px solid light-dark(#7d8894, #6b7683); border-radius: 8px; background: var(--ground); font: inherit; color: inherit; }
 .copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .copy label { font-weight: 700; }
 .copy input { flex: 1 1 260px; min-width: 0; }

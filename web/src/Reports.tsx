@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { fileName, hasReader, MAX_ABOUT, READERS, type Kind, type Reader } from '../../server/src/documents/readers.ts';
+import { textsOf } from '../../server/src/documents/edits.ts';
+import { canRedo } from '../../server/src/documents/redo.ts';
 import { readerName, report } from '../../server/src/documents/report.ts';
 import { api, messageOf, type Progress, type Project, type SavedDocument } from './api.ts';
 import { questions } from '../../server/src/documents/questions.ts';
 import { DocumentView } from './DocumentView.tsx';
 import { EditText } from './EditText.tsx';
 import { Questions } from './Questions.tsx';
+import { RedoForm, RedoState } from './Redo.tsx';
 import { Share } from './Share.tsx';
 import type { Open } from './ProjectPage.tsx';
 
@@ -28,7 +31,7 @@ export function Reports({ project, guest, onAnswers, selected, select, open }: {
   const [list, setList] = useState<SavedDocument[]>();
   const [progress, setProgress] = useState<Progress>();
   const [problem, setProblem] = useState('');
-  const waiting = list?.some((d) => d.status === 'waiting') ?? false;
+  const waiting = list?.some((d) => d.status === 'waiting' || d.redo?.status === 'waiting') ?? false;
   const load = () => Promise.all([api.documents(project.id), api.progress(project.id)]).then(([d, p]) => { setList(d); setProgress(p); setProblem(''); }, (err) => setProblem(messageOf(err)));
 
   useEffect(() => { void load(); }, [project.id]);
@@ -72,7 +75,7 @@ export function Reports({ project, guest, onAnswers, selected, select, open }: {
       <div className="reports">
         <p><Link to="?view=reports">All documents</Link></p>
         {error}
-        {current ? <Shown key={current.id} project={project} guest={guest} document={current} open={open} again={() => write(current)} remove={() => remove(current.id)} save={async (edits) => { await api.edit(project.id, current.id, edits); await load(); }} share={async (on) => { await api.share(project.id, current.id, on); await load(); }} /> : <p>This document doesn't exist anymore.</p>}
+        {current ? <Shown key={current.id} project={project} guest={guest} ai={progress.available} document={current} open={open} redo={async (order) => { await api.redo(project.id, current.id, order); await load(); }} keep={async (keep) => { await api.keep(project.id, current.id, keep); await load(); }} again={() => write(current)} remove={() => remove(current.id)} save={async (edits) => { await api.edit(project.id, current.id, edits); await load(); }} share={async (on) => { await api.share(project.id, current.id, on); await load(); }} /> : <p>This document doesn't exist anymore.</p>}
       </div>
     );
   }
@@ -139,20 +142,23 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
   );
 }
 
-function Shown({ project, guest, document: d, open, again, remove, save, share }: { project: Project; guest: boolean; document: SavedDocument; open: Open; again: () => void; remove: () => void; save: (edits: SavedDocument['edits']) => Promise<void>; share: (on: boolean) => Promise<void> }) {
+function Shown({ project, guest, ai, redo, keep, document: d, open, again, remove, save, share }: { project: Project; guest: boolean; /** If an AI is set up. */ ai: boolean; redo: (order: { section: number; title: string; about: string }) => Promise<void>; keep: (keep: boolean) => Promise<void>; document: SavedDocument; open: Open; again: () => void; remove: () => void; save: (edits: SavedDocument['edits']) => Promise<void>; share: (on: boolean) => Promise<void> }) {
   const doc = useMemo(() => d.content && report(project, d, d.content, d.edits), [project, d.content, d.edits]);
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const busy = d.redo?.status === 'waiting';
   // Both would delete what the person changed, so they ask first.
   const [losing, setLosing] = useState<'again' | 'remove'>();
   const actions = losing ? (
     <p key="losing" className="actions" role="alert">Your changes to this text will be lost. <button className="link" onClick={() => { setLosing(undefined); (losing === 'again' ? again : remove)(); }}>{losing === 'again' ? 'Write it again anyway' : 'Delete it anyway'}</button> <button className="link" autoFocus onClick={() => setLosing(undefined)}>Keep my text</button></p>
   ) : (
     <p className="actions">
-      {!!d.content?.sections.length && <button className="link" onClick={() => setEditing(true)}>Edit the text</button>}
+      {!!d.content?.sections.length && !busy && <button className="link" onClick={() => setEditing(true)}>Edit the text</button>}
+      {ai && !busy && !choosing && d.content?.sections.some(canRedo) && <button className="link" onClick={() => setChoosing(true)}>Write one part again</button>}
       {doc && !sharing && <button className="link" onClick={() => setSharing(true)}>{d.share ? 'Shared with a link' : 'Share with a link'}</button>}
       {(d.kind === 'handover' || d.kind === 'paper') && <Link to="?view=reports&report=questions">Answer the open questions</Link>}
-      <button className="link" onClick={d.edits ? () => setLosing('again') : again}>Write it again</button>
+      <button className="link" onClick={d.edits ? () => setLosing('again') : again}>Write all of it again</button>
       <button className="link" onClick={d.edits ? () => setLosing('remove') : remove}>Delete it</button>
     </p>
   );
@@ -163,6 +169,8 @@ function Shown({ project, guest, document: d, open, again, remove, save, share }
     <>
       <h2>{nameOf(d)}</h2>
       {actions}
+      {choosing && <RedoForm written={d.content!} edits={d.edits} send={redo} close={() => setChoosing(false)} />}
+      {d.redo && <RedoState redo={d.redo} title={d.content!.sections[d.redo.section].title} old={d.old} now={(d.edits ?? textsOf(d.content!))[d.redo.section]} keep={keep} />}
       {sharing && <Share token={d.share} guest={guest} answers={showsAnswers(d.kind, project)} turn={share} close={() => setSharing(false)} />}
       {!d.content!.sections.length && <p>No sentence passed the checks, so there is no text. It can help to choose another reader, or to let the AI read more files.</p>}
       <DocumentView doc={doc} name={fileName(project.name, d)} open={open} />

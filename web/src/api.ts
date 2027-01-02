@@ -1,6 +1,7 @@
 import type { Edits } from '../../server/src/documents/edits.ts';
 import type { Answers } from '../../server/src/documents/questions.ts';
 import type { Kind, Reader, Written } from '../../server/src/documents/readers.ts';
+import type { Redo } from '../../server/src/documents/redo.ts';
 import type { SharedDocument } from '../../server/src/shared.ts';
 import type { CodeMap } from '../../server/src/map/types.ts';
 
@@ -70,6 +71,10 @@ export interface SavedDocument {
   content: Written | null;
   /** What the person changed in it. */
   edits: Edits | null;
+  /** The section that was written again last, until the person keeps it or takes it back. */
+  redo: Redo | null;
+  /** The sentences of that section from before, for comparing. */
+  old: string[] | null;
   /** The secret part of its link, if it is shared. */
   share: string | null;
 }
@@ -125,6 +130,9 @@ export const api = {
   documents: (id: string) => call<SavedDocument[]>(`/projects/${id}/documents`),
   write: (id: string, { kind, reader, about }: Pick<SavedDocument, 'kind' | 'reader' | 'about'>) => post<{ id: string }>(`/projects/${id}/documents`, { kind, reader, about }),
   edit: (id: string, document: string, edits: Edits | null) => put<void>(`/projects/${id}/documents/${document}`, { edits }),
+  redo: (id: string, document: string, order: { section: number; title: string; about: string }) => post<void>(`/projects/${id}/documents/${document}/redo`, order),
+  /** Keeps the new section, or brings back the old one. */
+  keep: (id: string, document: string, keep: boolean) => put<void>(`/projects/${id}/documents/${document}/redo`, { keep }),
   answer: (id: string, answers: Answers) => put<Answers>(`/projects/${id}/answers`, { answers }),
   removeDocument: (id: string, document: string) => call<void>(`/projects/${id}/documents/${document}`, { method: 'DELETE' }),
   share: (id: string, document: string, on: boolean) => call<void>(`/projects/${id}/documents/${document}/share`, { method: on ? 'POST' : 'DELETE' }),

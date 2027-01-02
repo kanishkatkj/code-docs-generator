@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Db } from './db.ts';
 import { MAX_LENGTH, MAX_SENTENCES, textsOf, type Edits } from './documents/edits.ts';
 import { MAX_ANSWER, questions, type Answers } from './documents/questions.ts';
+import type { Redo } from './documents/redo.ts';
 import { hasReader, KINDS, MAX_ABOUT, READERS, type Kind, type Reader, type Written } from './documents/readers.ts';
 import { openExample } from './example.ts';
 import { downloadRepo, parseLink } from './github.ts';
@@ -53,7 +54,7 @@ interface Options {
   /** The file with the ready-made example. */
   example?: URL;
   /** Without it, files can't be read by the AI. */
-  jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
+  jobs?: Pick<Jobs, 'readProject' | 'writeDocument' | 'rewriteSection'>;
 }
 
 /** How many files the AI has read. */
@@ -78,6 +79,10 @@ export interface SavedDocument {
   content: Written | null;
   /** What the person changed in it. */
   edits: Edits | null;
+  /** The section that was written again last, until the person keeps it or takes it back. */
+  redo: Redo | null;
+  /** The sentences of that section from before, for comparing. */
+  old: string[] | null;
   /** The secret part of its link, if it is shared. */
   share: string | null;
 }
@@ -85,6 +90,7 @@ export interface SavedDocument {
 /** One line, because line breaks could start something new in a Markdown file. */
 const oneLine = (max: number) => z.string().transform((s) => s.replaceAll('\0', '').replace(/\s+/g, ' ').trim()).pipe(z.string().max(max));
 const Changes = z.object({ edits: z.array(z.array(oneLine(MAX_LENGTH)).max(MAX_SENTENCES)).max(50).transform((all) => all.map((s) => s.filter(Boolean))).nullable() });
+const Section = z.object({ section: z.int().min(0).max(50), title: z.string().max(1000), about: oneLine(MAX_ABOUT).default('') });
 const AnswerList = z.object({ answers: z.record(z.string(), oneLine(MAX_ANSWER)) });
 
 /** These texts are made for showing to others, so a key in them would spread. */
@@ -218,10 +224,10 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, example, 
   });
 
   /** The documents of the newest version. The page needs all of them for its list, and they are small. */
-  const documents = async (userId: string, id: string) => (await db.query<SavedDocument>(
-    `SELECT d.id, d.kind, d.reader, d.about, d.status, d.content, d.edits, d.share_token AS share FROM documents d WHERE d.snapshot_id = (
+  const documents = async (userId: string, id: string): Promise<SavedDocument[]> => (await db.query<Omit<SavedDocument, 'old'> & { before: { content: Written; edits: Edits | null } | null }>(
+    `SELECT d.id, d.kind, d.reader, d.about, d.status, d.content, d.edits, d.redo, d.before, d.share_token AS share FROM documents d WHERE d.snapshot_id = (
        SELECT s.id FROM snapshots s JOIN projects p ON p.id = s.project_id WHERE p.id = $1 AND p.user_id = $2 ORDER BY s.created_at DESC LIMIT 1
-     ) ORDER BY d.created_at DESC, d.id`, [id, userId])).rows;
+     ) ORDER BY d.created_at DESC, d.id`, [id, userId])).rows.map(({ before, ...d }) => ({ ...d, old: before && d.redo ? (before.edits ?? textsOf(before.content))[d.redo.section] : null }));
 
   router.get('/:id/documents', async (req, res) => {
     await progress(res.locals.user.id, req.params.id);
@@ -246,17 +252,40 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, example, 
     if (!changes.success) throw new UserError(400, `A sentence can have up to ${MAX_LENGTH} characters, and a part up to ${MAX_SENTENCES} sentences.`);
     const { edits } = changes.data;
     await db.transaction(async (tx) => {
-      const { rows: [row] } = await tx.query<{ status: string; content: Written }>(
-        `SELECT d.status, d.content FROM documents d JOIN snapshots s ON s.id = d.snapshot_id JOIN projects p ON p.id = s.project_id
+      const { rows: [row] } = await tx.query<{ status: string; content: Written; redo: Redo | null }>(
+        `SELECT d.status, d.content, d.redo FROM documents d JOIN snapshots s ON s.id = d.snapshot_id JOIN projects p ON p.id = s.project_id
          WHERE d.id::text = $1 AND p.id = $2 AND p.user_id = $3 FOR UPDATE OF d`, [req.params.document, req.params.id, res.locals.user.id]);
       if (!row) throw new UserError(404, 'Document not found.');
       if (row.status !== 'done' || (edits && edits.length !== row.content.sections.length)) throw new UserError(409, 'This text was written again in the meantime. Load the page again to see the new one.');
+      if (row.redo?.status === 'waiting') throw new UserError(409, 'A part of this text is being written again. Save your changes when that is finished.');
       const before = textsOf(row.content);
       // Only the person's own words. The AI's were made from code that has its keys hidden already.
       if (edits) refuseSecrets(edits.flatMap((s, i) => s.filter((x) => !before[i].includes(x))));
       const same = !edits || JSON.stringify(edits) === JSON.stringify(before);
-      await tx.query('UPDATE documents SET edits = $2::text::json WHERE id::text = $1', [req.params.document, same ? null : JSON.stringify(edits)]);
+      await tx.query('UPDATE documents SET edits = $2::text::json, redo = NULL, before = NULL WHERE id::text = $1', [req.params.document, same ? null : JSON.stringify(edits)]);
     });
+    res.status(204).end();
+  });
+
+  /** Writes one section again, about something the person names or with other facts. */
+  router.post('/:id/documents/:document/redo', async (req, res) => {
+    await progress(res.locals.user.id, req.params.id); // Stops here if the project isn't theirs.
+    const order = Section.safeParse(req.body);
+    if (!order.success) throw new UserError(400, `Choose a part. What it should be about can have up to ${MAX_ABOUT} characters.`);
+    if (!jobs) throw new UserError(503, "Writing with AI isn't set up on this server.");
+    await jobs.rewriteSection(req.params.id, req.params.document, order.data);
+    res.status(202).end();
+  });
+
+  /** Keeps the new section, or brings back the text from before. */
+  router.put('/:id/documents/:document/redo', async (req, res) => {
+    if (typeof req.body?.keep !== 'boolean') throw new UserError(400, 'Choose which text to keep.');
+    const back = req.body.keep ? '' : `content = d.before->'content', edits = CASE WHEN json_typeof(d.before->'edits') = 'array' THEN d.before->'edits' END, `;
+    const { rows } = await db.query(
+      `UPDATE documents d SET ${back}redo = NULL, before = NULL FROM snapshots s, projects p
+       WHERE d.id::text = $1 AND s.id = d.snapshot_id AND p.id = s.project_id AND p.id = $2 AND p.user_id = $3 AND d.status = 'done' AND d.redo->>'status' ${req.body.keep ? "<> 'waiting'" : "= 'done'"} RETURNING d.id`,
+      [req.params.document, req.params.id, res.locals.user.id]);
+    if (!rows.length) throw new UserError(409, 'This is not possible anymore. Load the page again to see the newest text.');
     res.status(204).end();
   });
 

@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { PgBoss } from 'pg-boss';
 import type { Ai } from './ai.ts';
 import type { Db } from './db.ts';
+import { canRedo, type Redo } from './documents/redo.ts';
+import type { Written } from './documents/readers.ts';
 import type { CodeMap } from './map/index.ts';
 import { readSavedFile, worthReading } from './reader.ts';
+import { endRedo, rewriteSavedSection } from './rewrite.ts';
 import { UserError } from './user-error.ts';
 import { writeSavedDocument, type Order } from './writer.ts';
 
@@ -19,6 +23,8 @@ interface FileJob {
 
 interface DocumentJob {
   documentId: string;
+  /** Only one section is written again. */
+  redoId?: string;
 }
 
 export interface Jobs {
@@ -26,6 +32,8 @@ export interface Jobs {
   readProject(projectId: string): Promise<void>;
   /** Writes a document, or writes it again if it exists. Returns its id. */
   writeDocument(projectId: string, order: Order): Promise<string>;
+  /** Writes one section again. The document keeps its old text until then. */
+  rewriteSection(projectId: string, documentId: string, order: { section: number; title: string; about: string }): Promise<void>;
   stop(): Promise<void>;
   boss: PgBoss;
 }
@@ -61,14 +69,17 @@ export async function startJobs(db: Db, ai: Ai, { atOnce = ai.atOnce, retryDelay
   });
   await boss.work<DocumentJob>(WRITE, { localConcurrency: atOnce, pollingIntervalSeconds: 1 }, async ([job]) => {
     try {
-      await writeSavedDocument(db, ai, job.data.documentId, job.signal);
+      const { documentId, redoId } = job.data;
+      await (redoId ? rewriteSavedSection(db, ai, documentId, redoId, job.signal) : writeSavedDocument(db, ai, documentId, job.signal));
     } catch (err) {
       console.error(`Document ${job.data.documentId} could not be written:`, err);
       throw err;
     }
   });
   await boss.work<DocumentJob>(WRITE_GAVE_UP, { pollingIntervalSeconds: 1 }, async ([job]) => {
-    await db.query(`UPDATE documents SET status = 'failed' WHERE id = $1 AND status = 'waiting'`, [job.data.documentId]);
+    const { documentId, redoId } = job.data;
+    if (redoId) await endRedo(db, documentId, redoId, 'failed');
+    else await db.query(`UPDATE documents SET status = 'failed' WHERE id = $1 AND status = 'waiting'`, [documentId]);
   });
   // The queue's details are looked up once and remembered. Inside a transaction, the built-in database couldn't look them up.
   await boss.insert(READ, []);
@@ -102,9 +113,21 @@ export async function startJobs(db: Db, ai: Ai, { atOnce = ai.atOnce, retryDelay
       if (!old && documents.length >= MAX_DOCUMENTS) throw new UserError(409, `This project has ${MAX_DOCUMENTS} documents, which is the limit. Delete one first.`);
       const { rows: [{ id }] } = await tx.query<{ id: string }>(
         `INSERT INTO documents (snapshot_id, kind, reader, about) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (snapshot_id, kind, reader, about) DO UPDATE SET status = 'waiting', content = NULL, edits = NULL, created_at = now() RETURNING id`, [snapshot.id, kind, reader, about]);
+         ON CONFLICT (snapshot_id, kind, reader, about) DO UPDATE SET status = 'waiting', content = NULL, edits = NULL, redo = NULL, before = NULL, created_at = now() RETURNING id`, [snapshot.id, kind, reader, about]);
       await boss.insert(WRITE, [{ data: { documentId: id } }], { db: { executeSql: (sql, values) => tx.query(sql, values) } });
       return id;
+    }),
+    rewriteSection: (projectId, documentId, { section, title, about }) => db.transaction(async (tx) => {
+      const { rows: [row] } = await tx.query<{ status: string; content: Written | null; redo: Redo | null }>(
+        'SELECT d.status, d.content, d.redo FROM documents d JOIN snapshots s ON s.id = d.snapshot_id WHERE d.id::text = $1 AND s.project_id = $2 FOR UPDATE OF d', [documentId, projectId]);
+      if (!row) throw new UserError(404, 'Document not found.');
+      const old = row.content?.sections[section];
+      if (row.status !== 'done' || old?.title !== title) throw new UserError(409, 'This text was written again in the meantime. Load the page again to see the new one.');
+      if (!canRedo(old)) throw new UserError(400, 'This part comes straight from the code, so there is no other text for it. You can still edit it.');
+      if (row.redo?.status === 'waiting') throw new UserError(409, 'A part of this document is being written already. Try again when that is finished.');
+      const redo: Redo = { id: randomUUID(), section, about, status: 'waiting' };
+      await tx.query('UPDATE documents SET redo = $2::text::json, before = NULL WHERE id::text = $1', [documentId, JSON.stringify(redo)]);
+      await boss.insert(WRITE, [{ data: { documentId, redoId: redo.id } }], { db: { executeSql: (sql, values) => tx.query(sql, values) } });
     }),
     stop: () => boss.stop({ graceful: true, timeout: 20_000 }),
   };

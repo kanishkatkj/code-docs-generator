@@ -290,3 +290,96 @@ test('answers are saved for the project, one by one, and can be deleted', async 
   assert.equal((await put(await p.server.user(), url, { answers: { why: 'x' } })).status, 404);
   assert.equal((await p.v.raw(p.url, { method: 'DELETE' })).status, 204);
 });
+
+test('one section can be written again, kept or taken back, with the changes in it', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  await p.read();
+  await p.finished();
+  await p.v.post(`/projects/${p.id}/documents`, { kind: 'paper', reader: 'developer' });
+  const [d] = await written(p);
+  const url = `${p.url}/documents/${d.id}`;
+  const before: string[][] = d.content.sections.map((s: any) => s.sentences.map((x: any) => x.text));
+  assert.ok(before.length > 1);
+  const at = 1;
+  const others = (all: string[][]) => all.filter((_, i) => i !== at);
+  const redo = (about = '', section = at, v = p.v) => v.post(`/projects/${p.id}/documents/${d.id}/redo`, { section, title: d.content.sections[section]?.title ?? '', about });
+  const ended = async () => {
+    await until(async () => (await p.v.raw(`${p.url}/documents`)).body[0].redo?.status !== 'waiting');
+    return (await p.v.raw(`${p.url}/documents`)).body[0];
+  };
+  const mine = before.map((s) => ['Mine.', ...s]);
+  assert.equal((await put(p.v, url, { edits: mine })).status, 204);
+
+  // While it waits, the old text is there, and nothing else can change it.
+  const wait = Promise.withResolvers<void>();
+  const other = (_text: string, _signal: AbortSignal, instructions = '') => (instructions.startsWith('You plan') ? { part1: [1] } : { sentences: [{ facts: [1], sentence: 'Another sentence.' }] });
+  current = madeUpAi(honest, undefined, async (...of) => { await wait.promise; return other(...of); }).ai;
+  assert.equal((await redo('files')).status, 202);
+  assert.equal((await redo()).status, 409);
+  assert.equal((await put(p.v, url, { edits: null })).status, 409);
+  for (const keep of [true, false]) assert.equal((await put(p.v, `${url}/redo`, { keep })).status, 409);
+  let [now] = (await p.v.raw(`${p.url}/documents`)).body;
+  assert.deepEqual([now.status, now.redo.status, now.redo.about, now.edits], ['done', 'waiting', 'files', mine]);
+  wait.resolve();
+  now = await ended();
+  assert.equal(now.redo.status, 'done');
+  assert.equal(now.edits[at].at(-1), 'Another sentence.');
+  assert.deepEqual(others(now.edits), others(mine));
+  assert.ok(!('before' in now));
+  assert.deepEqual(now.old, mine[at]);
+
+  // Back to exactly what it was.
+  assert.equal((await put(p.v, `${url}/redo`, { keep: false })).status, 204);
+  now = await ended();
+  assert.deepEqual([now.content, now.edits, now.redo], [d.content, mine, null]);
+  assert.equal(now.old, null);
+  assert.equal((await put(p.v, `${url}/redo`, { keep: false })).status, 409);
+
+  // Kept, and then there is no way back.
+  await put(p.v, url, { edits: null });
+  await redo('files');
+  assert.equal((await ended()).edits, null);
+  assert.equal((await put(p.v, `${url}/redo`, { keep: true })).status, 204);
+  now = await ended();
+  assert.equal(now.content.sections[at].sentences.at(-1).text, 'Another sentence.');
+  assert.equal((await put(p.v, `${url}/redo`, { keep: false })).status, 409);
+
+  // Nothing better, or a broken AI: the text stays.
+  const kept = now.content;
+  for (const [ai, status] of [[madeUpAi(honest, () => ({ shows: 'No.', proven: false }), other).ai, 'nothing'], [madeUpAi(honest, undefined, () => { throw new Error('The AI is down'); }).ai, 'failed']] as const) {
+    current = ai;
+    await redo('files');
+    now = await ended();
+    assert.deepEqual([now.status, now.redo.status, now.content], ['done', status, kept]);
+    assert.equal((await put(p.v, `${url}/redo`, { keep: false })).status, 409);
+    assert.equal((await put(p.v, `${url}/redo`, { keep: true })).status, 204);
+  }
+
+  // Wrong orders, and other people.
+  assert.equal((await redo('', 40)).status, 409);
+  assert.equal((await redo('x'.repeat(201))).status, 400);
+  assert.equal((await p.v.post(`/projects/${p.id}/documents/${d.id}/redo`, { section: at, title: 'Something else' })).status, 409);
+  assert.equal((await p.v.post(`/projects/${p.id}/documents/nonsense/redo`, { section: 0, title: '' })).status, 404);
+  assert.equal((await put(p.v, `${url}/redo`, {})).status, 400);
+  const stranger = await p.server.user();
+  assert.equal((await redo('', at, stranger)).status, 404);
+  assert.equal((await put(stranger, `${url}/redo`, { keep: true })).status, 409);
+});
+
+test('writing the whole document again wins over a section that is still waiting', async (t) => {
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  await p.read();
+  await p.finished();
+  await p.v.post(`/projects/${p.id}/documents`, order);
+  const [d] = await written(p);
+  const wait = Promise.withResolvers<void>();
+  current = madeUpAi(honest, undefined, async (...of) => { await wait.promise; return writing(...of); }).ai;
+  assert.equal((await p.v.post(`/projects/${p.id}/documents/${d.id}/redo`, { section: 0, title: 'In short' })).status, 202);
+  await p.v.post(`/projects/${p.id}/documents`, order);
+  wait.resolve();
+  const [now] = await written(p);
+  assert.deepEqual([now.redo, now.content], [null, d.content]);
+});
