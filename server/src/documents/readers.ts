@@ -45,3 +45,6 @@ export interface Written {
   /** In papers and handover guides: what the author wrote down to do later. */
   notes?: { text: string; file: string; lines: [number, number] }[];
 }
+
+/** The name of a downloaded document, without its ending. */
+export const fileName = (project: string, { kind, reader }: { kind: Kind; reader: Reader }) => `${project}-${kind}${hasReader(kind) ? `-${reader}` : ''}`;

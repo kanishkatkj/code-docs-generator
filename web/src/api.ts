@@ -1,9 +1,10 @@
 import type { Edits } from '../../server/src/documents/edits.ts';
 import type { Answers } from '../../server/src/documents/questions.ts';
 import type { Kind, Reader, Written } from '../../server/src/documents/readers.ts';
+import type { SharedDocument } from '../../server/src/shared.ts';
 import type { CodeMap } from '../../server/src/map/types.ts';
 
-export type { CodeMap };
+export type { CodeMap, SharedDocument };
 
 export interface User {
   name: string;
@@ -55,6 +56,8 @@ export interface SavedDocument {
   content: Written | null;
   /** What the person changed in it. */
   edits: Edits | null;
+  /** The secret part of its link, if it is shared. */
+  share: string | null;
 }
 
 export class ApiError extends Error {
@@ -103,6 +106,9 @@ export const api = {
   edit: (id: string, document: string, edits: Edits | null) => put<void>(`/projects/${id}/documents/${document}`, { edits }),
   answer: (id: string, answers: Answers) => put<Answers>(`/projects/${id}/answers`, { answers }),
   removeDocument: (id: string, document: string) => call<void>(`/projects/${id}/documents/${document}`, { method: 'DELETE' }),
+  share: (id: string, document: string, on: boolean) => call<void>(`/projects/${id}/documents/${document}/share`, { method: on ? 'POST' : 'DELETE' }),
+  /** For someone with a link. */
+  shared: (token: string) => call<SharedDocument>(`/shared/${encodeURIComponent(token)}`),
   addLink: (link: string) => post<Project>('/projects/github', { link }),
   /** A folder is packed into a ZIP first. */
   addFile: (kind: 'zip' | 'folder', file: Blob, name: string) => {

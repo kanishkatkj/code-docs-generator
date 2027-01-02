@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Diagram } from '../../server/src/documents/diagram.ts';
+import { placeLink } from '../../server/src/documents/markdown.ts';
 import { HEIGHT, place } from './layout.ts';
-import type { Open } from './ProjectPage.tsx';
+import type { Target } from './ProjectPage.tsx';
 
-export function DiagramView({ diagram, title, open }: { diagram: Diagram; title: string; open: Open }) {
+export function DiagramView({ diagram, title, open }: { diagram: Diagram; title: string; open: Target }) {
   const { left, width, height, nodes, edges } = useMemo(() => place(diagram), [diagram]);
   const tip = useId();
   // In a request, the order and what the steps use look different.
@@ -25,9 +26,11 @@ export function DiagramView({ diagram, title, open }: { diagram: Diagram; title:
         {nodes.map((n, i) => {
           const box = <><rect x={n.x - n.width / 2} y={n.y - HEIGHT / 2} width={n.width} height={HEIGHT} rx="9" /><text x={n.x} y={n.y - 3} className="name">{n.name}</text><text x={n.x} y={n.y + 17}>{n.detail}</text></>;
           const { file, lines } = n;
-          return file
-            ? <g key={i} className="box" role="button" tabIndex={0} aria-label={`Open ${lines ? n.name : file}`} onClick={() => open(file, lines)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(file, lines); } }}>{box}</g>
-            : <g key={i} className="box">{box}</g>;
+          if (!file || (typeof open !== 'function' && !('repo' in open))) return <g key={i} className="box">{box}</g>;
+          const label = `Open ${lines ? n.name : file}`;
+          return typeof open === 'function'
+            ? <g key={i} className="box" role="button" tabIndex={0} aria-label={label} onClick={() => open(file, lines)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(file, lines); } }}>{box}</g>
+            : <a key={i} className="box" href={placeLink({ file, lines }, open)} target="_blank" rel="noreferrer" aria-label={label}>{box}</a>;
         })}
       </svg>
     </div>

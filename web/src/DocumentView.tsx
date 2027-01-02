@@ -3,10 +3,10 @@ import { anchor, diagramRows, toMarkdown } from '../../server/src/documents/mark
 import { caption, type Block, type Document, type Text } from '../../server/src/documents/overview.ts';
 import { share } from '../../server/src/documents/sizes.ts';
 import { DiagramView } from './DiagramView.tsx';
-import { Place, type Open } from './ProjectPage.tsx';
+import { Place, type Target } from './ProjectPage.tsx';
 
 /** A document, with buttons that save it as a PDF or as Markdown. `name` is for the files. */
-export function DocumentView({ doc, name, open }: { doc: Document; name: string; open: Open }) {
+export function DocumentView({ doc, name, open }: { doc: Document; name: string; open: Target }) {
   const [pdf, setPdf] = useState<'making' | 'failed'>();
 
   function save(file: Blob, ending: string) {
@@ -53,12 +53,12 @@ export function DocumentView({ doc, name, open }: { doc: Document; name: string;
   );
 }
 
-export function BlockView({ block, open }: { block: Block; open: Open }) {
+export function BlockView({ block, open }: { block: Block; open: Target }) {
   const label = caption(block);
   return label ? <><p className="caption">{label}</p><Content block={block} open={open} /></> : <Content block={block} open={open} />;
 }
 
-function Content({ block, open }: { block: Block; open: Open }) {
+function Content({ block, open }: { block: Block; open: Target }) {
   if (block.kind === 'code') return <pre className="scroll commands" tabIndex={0}>{block.text}</pre>;
   if (block.kind === 'heading') return <h3>{block.title}</h3>;
   if (block.kind === 'contents') return <ul className="contents">{block.titles.map((t) => <li key={t}><a href={`#${encodeURIComponent(anchor(t))}`}>{t}</a></li>)}</ul>;
@@ -78,7 +78,7 @@ function Content({ block, open }: { block: Block; open: Open }) {
 }
 
 /** Every bar has its number next to it, so nothing has to be read from the length alone. */
-function Bars({ title, bars, total, unit = ['line', 'lines'], open }: Extract<Block, { kind: 'bars' }> & { open: Open }) {
+function Bars({ title, bars, total, unit = ['line', 'lines'], open }: Extract<Block, { kind: 'bars' }> & { open: Target }) {
   const most = Math.max(...bars.map((b) => b.lines));
   return (
     <ul className="bars" aria-label={title}>
@@ -93,7 +93,7 @@ function Bars({ title, bars, total, unit = ['line', 'lines'], open }: Extract<Bl
   );
 }
 
-function Table({ head, rows, open }: { head: string[]; rows: Text[][]; open: Open }) {
+function Table({ head, rows, open }: { head: string[]; rows: Text[][]; open: Target }) {
   return (
     <div className="scroll">
       <table>
@@ -104,6 +104,6 @@ function Table({ head, rows, open }: { head: string[]; rows: Text[][]; open: Ope
   );
 }
 
-function Pieces({ text, open }: { text: Text; open: Open }) {
-  return text.map((p, i) => (typeof p === 'string' ? p : 'code' in p ? <code key={i}>{p.code}</code> : p.note ? <button key={i} className="link note" aria-label={`Source ${p.note}`} title={p.lines ? `${p.file}:${p.lines[0]}` : p.file} onClick={() => open(p.file, p.lines)}>{p.note}</button> : <Place key={i} {...p} open={open} />));
+function Pieces({ text, open }: { text: Text; open: Target }) {
+  return text.map((p, i) => (typeof p === 'string' ? p : 'code' in p ? <code key={i}>{p.code}</code> : <Place key={i} {...p} open={open} />));
 }

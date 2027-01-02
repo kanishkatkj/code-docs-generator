@@ -6,6 +6,7 @@ import { authRoutes, requireUser, type GitHubApp } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Jobs } from './jobs.ts';
 import { MAX_ZIP_MB, projectRoutes } from './projects.ts';
+import { sharedRoutes } from './shared.ts';
 import { UserError } from './user-error.ts';
 
 interface Options {
@@ -19,6 +20,8 @@ interface Options {
   mapSeconds?: number;
   authLimit?: number;
   addLimit?: number;
+  /** Shared documents one address can open per minute. */
+  sharedLimit?: number;
   jobs?: Pick<Jobs, 'readProject' | 'writeDocument'>;
   /** Folder with the built web page. */
   webDir?: string;
@@ -48,7 +51,7 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   }
 };
 
-export function createApp({ db, github, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, jobs, webDir }: Options) {
+export function createApp({ db, github, appUrl = 'http://localhost:3001', production = false, fetch: get = fetch, atOnce = 3, mapSeconds, authLimit = 30, addLimit = 30, sharedLimit = 60, jobs, webDir }: Options) {
   const app = express();
   app.disable('x-powered-by');
   // Behind one hosting proxy, this gives the rate limiter the visitor's real address.
@@ -66,9 +69,15 @@ export function createApp({ db, github, appUrl = 'http://localhost:3001', produc
     res.set('Cache-Control', 'no-store');
     next();
   });
+  // A link is only for the people it was sent to, so search engines shouldn't list it.
+  app.use(['/shared', '/api/shared'], (_req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex');
+    next();
+  });
   app.use(express.json({ limit: '10kb' }));
   app.use('/api/auth', authRoutes({ db, get, github, appUrl, secureCookies: production, authLimit }));
   app.use('/api/projects', requireUser(db), projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }));
+  app.use('/api/shared', sharedRoutes({ db, sharedLimit }));
   if (webDir && existsSync(webDir)) {
     app.use(express.static(webDir));
     // Addresses like /projects/… are pages inside the web app.

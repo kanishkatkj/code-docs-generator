@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, messageOf, type CodeMap, type Project } from './api.ts';
-import { overview, requestBlocks } from '../../server/src/documents/overview.ts';
+import { placeLink } from '../../server/src/documents/markdown.ts';
+import { overview, requestBlocks, type Document } from '../../server/src/documents/overview.ts';
 import { BlockView, DocumentView } from './DocumentView.tsx';
 import { Explained } from './Explained.tsx';
 import { FilePanel } from './FilePanel.tsx';
@@ -11,8 +12,10 @@ import { fileRows, matches, plural, settingRows, sharedSteps } from './view.ts';
 type Lines = [number, number];
 /** Opens a file at some lines. */
 export type Open = (file: string, lines?: Lines) => void;
+/** Where a place in a document leads: to the file next to it, to GitHub, or to the list of facts when the code isn't shared. */
+export type Target = Open | NonNullable<Document['source']> | { section?: string };
 
-export function ProjectPage() {
+export function ProjectPage({ guest }: { guest: boolean }) {
   const { id = '' } = useParams();
   const [project, setProject] = useState<Project>();
   const [problem, setProblem] = useState('');
@@ -30,10 +33,10 @@ export function ProjectPage() {
 
   if (problem) return <main className="page"><p className="problem" role="alert">{problem}</p><p><Link to="/">Go to your projects</Link></p></main>;
   if (!project) return <main className="page"><p>Loading…</p></main>;
-  return <Explorer key={id} project={project} onAnswers={(answers) => setProject({ ...project, answers })} />;
+  return <Explorer key={id} project={project} guest={guest} onAnswers={(answers) => setProject({ ...project, answers })} />;
 }
 
-function Explorer({ project, onAnswers }: { project: Project; onAnswers: (answers: Project['answers']) => void }) {
+function Explorer({ project, guest, onAnswers }: { project: Project; guest: boolean; onAnswers: (answers: Project['answers']) => void }) {
   const { map } = project;
   // The address holds what is open, so the back button and shared links work.
   const [params, setParams] = useSearchParams();
@@ -75,7 +78,7 @@ function Explorer({ project, onAnswers }: { project: Project; onAnswers: (answer
         </nav>
         {view !== 'missing' && view !== 'overview' && view !== 'reports' && !route && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
         {view === 'overview' && <DocumentView doc={doc} name={`${project.name}-overview`} open={open} />}
-        {view === 'reports' && <Reports project={project} onAnswers={onAnswers} selected={selected} select={(id) => setParams({ view: 'reports', ...(id && { report: id }) })} open={open} />}
+        {view === 'reports' && <Reports project={project} guest={guest} onAnswers={onAnswers} selected={selected} select={(id) => setParams({ view: 'reports', ...(id && { report: id }) })} open={open} />}
         {view === 'explained' && <Explained id={project.id} search={search} open={open} />}
         {route && <Request map={map} route={route} open={open} />}
         {view === 'routes' && !route && <Routes map={map} search={search} open={open} selected={file && lines && `${file}:${lines[0]}`} />}
@@ -171,8 +174,13 @@ function Missing({ project, open }: { project: Project; open: Open }) {
   );
 }
 
-export function Place({ file, lines, open }: { file: string; lines?: Lines; open: Open }) {
-  return <button className="link place" onClick={() => open(file, lines)}>{file}{lines && `:${lines[0]}`}</button>;
+/** A place in the code. With a `note`, it's shown as that number. */
+export function Place({ file, lines, note, open }: { file: string; lines?: Lines; note?: number; open: Target }) {
+  const name = `${file}${lines ? `:${lines[0]}` : ''}`;
+  const look = note ? { className: 'link note', title: name, 'aria-label': `Source ${note}`, children: note } : { className: 'link place', children: name };
+  if (typeof open === 'function') return <button {...look} onClick={() => open(file, lines)} />;
+  if ('repo' in open) return <a {...look} href={placeLink({ file, lines }, open)} target="_blank" rel="noreferrer" />;
+  return note && open.section ? <a {...look} href={`#${encodeURIComponent(open.section)}`} /> : <span className="place">{name}</span>;
 }
 
 /** Up to three places, with the rest behind a button. */

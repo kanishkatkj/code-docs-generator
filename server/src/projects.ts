@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import express, { type RequestHandler } from 'express';
+import { createHash, randomBytes } from 'node:crypto';
+import express, { type Request, type RequestHandler, type Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
@@ -74,6 +74,8 @@ export interface SavedDocument {
   content: Written | null;
   /** What the person changed in it. */
   edits: Edits | null;
+  /** The secret part of its link, if it is shared. */
+  share: string | null;
 }
 
 /** One line, because line breaks could start something new in a Markdown file. */
@@ -213,7 +215,7 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
 
   /** The documents of the newest version. The page needs all of them for its list, and they are small. */
   const documents = async (userId: string, id: string) => (await db.query<SavedDocument>(
-    `SELECT d.id, d.kind, d.reader, d.about, d.status, d.content, d.edits FROM documents d WHERE d.snapshot_id = (
+    `SELECT d.id, d.kind, d.reader, d.about, d.status, d.content, d.edits, d.share_token AS share FROM documents d WHERE d.snapshot_id = (
        SELECT s.id FROM snapshots s JOIN projects p ON p.id = s.project_id WHERE p.id = $1 AND p.user_id = $2 ORDER BY s.created_at DESC LIMIT 1
      ) ORDER BY d.created_at DESC, d.id`, [id, userId])).rows;
 
@@ -251,6 +253,26 @@ export function projectRoutes({ db, get, atOnce, addLimit, mapSeconds, jobs }: O
       const same = !edits || JSON.stringify(edits) === JSON.stringify(before);
       await tx.query('UPDATE documents SET edits = $2::text::json WHERE id::text = $1', [req.params.document, same ? null : JSON.stringify(edits)]);
     });
+    res.status(204).end();
+  });
+
+  /** Changes the link of one document. Switched off and on again, it gets a new one, so the old link stays dead. */
+  const setShare = async (req: Request<{ id: string; document: string }>, res: Response, value: string, token: string[] = []) => {
+    const { rows } = await db.query<{ share: string | null }>(
+      `UPDATE documents d SET share_token = ${value} FROM snapshots s, projects p
+       WHERE d.id::text = $1 AND s.id = d.snapshot_id AND p.id = s.project_id AND p.id = $2 AND p.user_id = $3 RETURNING d.share_token AS share`,
+      [req.params.document, req.params.id, res.locals.user.id, ...token]);
+    if (!rows[0]) throw new UserError(404, 'Document not found.');
+    return rows[0].share;
+  };
+
+  /** Makes a link that anyone can open. Asking again gives the same one. */
+  router.post('/:id/documents/:document/share', async (req, res) => {
+    res.json({ share: await setShare(req, res, 'coalesce(d.share_token, $4)', [randomBytes(32).toString('base64url')]) });
+  });
+
+  router.delete('/:id/documents/:document/share', async (req, res) => {
+    await setShare(req, res, 'NULL');
     res.status(204).end();
   });
 

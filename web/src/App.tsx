@@ -4,6 +4,7 @@ import { api, messageOf, type User } from './api.ts';
 import { AuthPage } from './AuthPage.tsx';
 import { Home } from './Home.tsx';
 import { ProjectPage } from './ProjectPage.tsx';
+import { SharedPage } from './SharedPage.tsx';
 import { Welcome } from './Welcome.tsx';
 
 export function App() {
@@ -38,7 +39,8 @@ export function App() {
           {(['login', 'signup'] as const).map((mode) => (
             <Route key={mode} path={`/${mode}`} element={user && !user.guest ? <Navigate to="/" replace /> : <AuthPage key={mode} mode={mode} guest={!!user} onUser={setUser} />} />
           ))}
-          <Route path="/projects/:id" element={user ? <ProjectPage /> : <AuthPage mode="login" guest={false} onUser={setUser} />} />
+          <Route path="/projects/:id" element={user ? <ProjectPage guest={user.guest} /> : <AuthPage mode="login" guest={false} onUser={setUser} />} />
+          <Route path="/shared/:token" element={<SharedPage />} />
           <Route path="*" element={<main className="page"><h1>Page not found</h1><p><Link to="/">Go to your projects</Link></p></main>} />
         </Routes>
       )}

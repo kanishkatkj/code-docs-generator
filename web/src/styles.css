@@ -185,8 +185,8 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .diagram text { fill: var(--ink); font-size: 14px; text-anchor: middle; }
 .diagram .name { font: 650 15.5px 'Overpass Mono Variable', Consolas, monospace; }
 .diagram .box rect { fill: var(--ground); stroke: var(--link); stroke-width: 1.5; }
-.diagram .box[role] { cursor: pointer; }
-.diagram .box[role]:hover rect { stroke-width: 3; }
+.diagram :is(a, [role]).box { cursor: pointer; }
+.diagram :is(a, [role]).box:hover rect { stroke-width: 3; }
 .diagram .box:focus-visible { outline: none; }
 .diagram .box:focus-visible rect { stroke-width: 4; }
 .diagram .arrow { fill: none; stroke: var(--soft); stroke-width: 1.5; }
@@ -240,3 +240,7 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 @font-face { font-family: Backtick; src: local('Segoe UI'), local('Arial'), local('Roboto'), local('DejaVu Sans'); unicode-range: U+60; }
 .edit textarea { width: 100%; min-height: 52px; padding: 10px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--ground); color: inherit; font: inherit; resize: vertical; field-sizing: content; font-family: Backtick, 'Overpass Variable', 'Segoe UI', sans-serif; }
 .save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.share { display: grid; gap: 12px; max-width: 760px; padding: 18px 20px; background: var(--sheet); border-radius: 8px; }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.copy label { font-weight: 700; }
+.copy input { flex: 1 1 260px; min-width: 0; }

@@ -51,6 +51,7 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - Get a README for your project, an architecture overview, and a handover guide for whoever takes over the work
 - Change what the AI wrote, sentence by sentence, and go back to its version if you want
 - Answer the questions the code can't, like why it was built this way. The answers appear in the documents
+- Share one document with a private link. The other person doesn't need an account, and you can switch the link off
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
@@ -184,6 +185,12 @@ An edited sentence could say anything, so it can't keep its proof. Only sentence
 
 Changes are saved next to the AI's text, not over it, so you can always go back. Writing a document again replaces them, and the app warns you first. Answers belong to the project instead, so they stay, and every document that uses them shows the new ones right away. If a change or an answer seems to have a password or key in it, it isn't saved.
 
+## Sharing with a link
+
+A link opens one document and nothing else. The server puts the document together and sends only that, so a visitor never gets the code, the other documents, or a sentence that was taken out. If the project came from GitHub, the source numbers lead to the code there. Otherwise they lead to the list of facts at the end.
+
+The link has a long random part that can't be guessed, and search engines are asked not to list it. Anyone who gets the link can read the document, so it's only as private as the people who have it. It always shows the newest version. If you switch it off and on again, you get a new link and the old one stays dead.
+
 ## Reading in the background
 
 Files are read in the background by a queue in the database. I stopped the server by force in the middle of 5 files. After a restart, all 5 were finished within 40 seconds, and nothing was saved twice.
@@ -252,7 +259,7 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 
 ## What's next
 
-1. Sharing a document with a private link, and putting the app online.
+1. Resetting a forgotten password, a ready-made example, and putting the app online.
 2. Writing only one part of a document again.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
@@ -269,6 +276,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/secrets.ts`: hiding passwords and keys
 - `server/src/auth.ts`: accounts, guests and signing in with GitHub
 - `server/src/projects.ts`: saving, listing and deleting projects
+- `server/src/shared.ts`: what someone with a link gets
 - `server/src/quotes.ts`: finding a quote in the code, or saying what's wrong with it
 - `server/src/local-ai.ts`: running the AI model. `server/eval/read.ts` prints what it says about a project, to check by hand
 - `server/src/reader.ts`: reading a file with an AI and checking its facts
