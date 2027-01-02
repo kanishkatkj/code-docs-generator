@@ -30,10 +30,10 @@ export function ProjectPage() {
 
   if (problem) return <main className="page"><p className="problem" role="alert">{problem}</p><p><Link to="/">Go to your projects</Link></p></main>;
   if (!project) return <main className="page"><p>Loading…</p></main>;
-  return <Explorer key={id} project={project} />;
+  return <Explorer key={id} project={project} onAnswers={(answers) => setProject({ ...project, answers })} />;
 }
 
-function Explorer({ project }: { project: Project }) {
+function Explorer({ project, onAnswers }: { project: Project; onAnswers: (answers: Project['answers']) => void }) {
   const { map } = project;
   // The address holds what is open, so the back button and shared links work.
   const [params, setParams] = useSearchParams();
@@ -75,7 +75,7 @@ function Explorer({ project }: { project: Project }) {
         </nav>
         {view !== 'missing' && view !== 'overview' && view !== 'reports' && !route && <input type="search" className="search" aria-label="Search this list" placeholder="Search this list" value={search} onChange={(e) => setSearch(e.target.value)} />}
         {view === 'overview' && <DocumentView doc={doc} name={`${project.name}-overview`} open={open} />}
-        {view === 'reports' && <Reports project={project} selected={selected} select={(id) => setParams({ view: 'reports', ...(id && { report: id }) })} open={open} />}
+        {view === 'reports' && <Reports project={project} onAnswers={onAnswers} selected={selected} select={(id) => setParams({ view: 'reports', ...(id && { report: id }) })} open={open} />}
         {view === 'explained' && <Explained id={project.id} search={search} open={open} />}
         {route && <Request map={map} route={route} open={open} />}
         {view === 'routes' && !route && <Routes map={map} search={search} open={open} selected={file && lines && `${file}:${lines[0]}`} />}

@@ -49,6 +49,8 @@ The project in the pictures is my [knowledge assistant](https://github.com/kanis
 - Get a summary or a report of the whole project, written for the reader you choose. Each sentence has numbers that lead to the lines behind it. It can be saved as a PDF or Markdown file too
 - Get a technical paper about the project: abstract, contents, method, structure, every main folder, requests, data, rules, tests, limits and sources, with numbered figures and tables that the text refers to
 - Get a README for your project, an architecture overview, and a handover guide for whoever takes over the work
+- Change what the AI wrote, sentence by sentence, and go back to its version if you want
+- Answer the questions the code can't, like why it was built this way. The answers appear in the documents
 - See what the map couldn't work out. It has its own page, because a list that quietly leaves things out is worse than no list
 
 It reads JavaScript and TypeScript. Routes only work for Express. For other frameworks, like Next.js or Fastify, it says that it can't read them.
@@ -142,7 +144,7 @@ The paper is the long version, for someone technical who doesn't know the projec
 
 Each part is planned on its own, because the AI left the later ones nearly empty when it planned all of them together. The abstract is written last, and only from what the paper already says. A sentence like "the function returns a 404" gets its file added, since a paper talks about many functions.
 
-It also says what it can't know. Why something was built this way, how well it works and what comes next aren't in the code, so the paper lists them as open questions instead of making something up. The only plans it shows are the author's own TODO comments, word for word. And it names the files that no checked fact was found for.
+It also says what it can't know. Why something was built this way, how well it works and what comes next aren't in the code, so the paper shows the author's answers, and lists the rest as open questions instead of making something up. The only plans it shows are the author's own TODO comments, word for word. And it names the files that no checked fact was found for.
 
 To see how true it is, I let it read all of [node-express-boilerplate](https://github.com/hagopj13/node-express-boilerplate) and write the paper, and compared every sentence with the code:
 
@@ -162,7 +164,7 @@ Most of these three comes from normal code, because a wrong command is worse tha
 
 - **README:** what it does, how to start it, settings, commands and addresses. The saved file has no source numbers, and its links lead to the files next to it, so it can go straight into the project.
 - **Architecture overview:** how the folders use each other, what each one does, one request step by step, the data, and which outside services it needs.
-- **Handover guide:** what to read first, where things are, how to add something with an example from the code, which rules to know, and which files to be careful with. It ends with questions only the author can answer, like who owns an account. They say "Not answered yet" instead of a guess.
+- **Handover guide:** what to read first, where things are, how to add something with an example from the code, which rules to know, and which files to be careful with. It ends with questions only the author can answer, like who owns an account. They say "Not answered yet" until the author answers them in the app.
 
 I let the AI write all three for the same app as above, and compared its sentences with the code:
 
@@ -175,6 +177,12 @@ I let the AI write all three for the same app as above, and compared its sentenc
 This isn't a blind test either, because I improved how facts are chosen while looking at this app. One of the 3 says that a token is checked against the user's email, when it's the user's ID. Writing all three took about two and a half minutes.
 
 The file to read first and the files to be careful with are a rule of thumb, from how many files use each other. I haven't tested yet if the guide really helps someone new.
+
+## Changing a text
+
+An edited sentence could say anything, so it can't keep its proof. Only sentences that are word for word the same keep their numbers. The others have none, and the top of the document says how many there are and that they weren't checked.
+
+Changes are saved next to the AI's text, not over it, so you can always go back. Writing a document again replaces them, and the app warns you first. Answers belong to the project instead, so they stay, and every document that uses them shows the new ones right away. If a change or an answer seems to have a password or key in it, it isn't saved.
 
 ## Reading in the background
 
@@ -244,8 +252,8 @@ To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does b
 
 ## What's next
 
-1. Editing the texts, and answering the questions the code can't.
-2. Sharing a document with a private link, and putting the app online.
+1. Sharing a document with a private link, and putting the app online.
+2. Writing only one part of a document again.
 3. After that, following a project as it changes, and noticing when a document stops being true.
 
 ## Built with
@@ -255,7 +263,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 ## Where things are
 
 - `server/src/map`: reading the code. `routes.ts` is the part that follows an Express app, `steps.ts` finds what a request can use, and `tables.ts` follows the SQL files
-- `server/src/documents`: the overview and the reports, their charts and diagrams, and turning it into Markdown
+- `server/src/documents`: the overview and the reports, their charts and diagrams, and turning it into Markdown. `edits.ts` keeps a person's changes apart from checked sentences, and `questions.ts` has the questions for the author
 - `server/src/read-zip.ts`, `github.ts`: getting a project in safely
 - `server/src/run-map.ts`, `map-worker.ts`: reading each project in its own thread
 - `server/src/secrets.ts`: hiding passwords and keys

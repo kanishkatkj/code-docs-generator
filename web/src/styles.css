@@ -219,7 +219,7 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .about label { font-weight: 700; }
 .written li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--rule); }
 .written span { color: var(--soft); }
-.actions { display: flex; gap: 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px 20px; max-width: none; }
 .note { font-size: 0.72em; vertical-align: super; line-height: 1; padding: 3px 2px; text-decoration: none; }
 .large, .large table { font-size: 21px; }
 .large h2 { font-size: 26px; }
@@ -229,3 +229,14 @@ td .place { font-family: 'Overpass Mono Variable', Consolas, monospace; font-siz
 .document h3 { font-size: 19px; margin-top: 18px; }
 .document .contents { padding: 0; list-style: none; }
 .commands { margin: 12px 0; padding: 12px 14px; background: var(--sheet); border-radius: 8px; }
+
+.edit { display: grid; gap: 24px; max-width: 760px; }
+.edit fieldset { display: grid; gap: 14px; justify-items: start; border: 0; padding: 0; margin: 0; }
+.edit legend { padding: 0; margin-bottom: 10px; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.sentence, .question { display: grid; gap: 4px; width: 100%; }
+.sentence .small { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.question label { font-weight: 700; }
+/* The backtick of Overpass has no width, so it would sit on top of the next letter. */
+@font-face { font-family: Backtick; src: local('Segoe UI'), local('Arial'), local('Roboto'), local('DejaVu Sans'); unicode-range: U+60; }
+.edit textarea { width: 100%; min-height: 52px; padding: 10px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--ground); color: inherit; font: inherit; resize: vertical; field-sizing: content; font-family: Backtick, 'Overpass Variable', 'Segoe UI', sans-serif; }
+.save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }

@@ -102,7 +102,7 @@ export async function startJobs(db: Db, ai: Ai, { atOnce = ai.atOnce, retryDelay
       if (!old && documents.length >= MAX_DOCUMENTS) throw new UserError(409, `This project has ${MAX_DOCUMENTS} documents, which is the limit. Delete one first.`);
       const { rows: [{ id }] } = await tx.query<{ id: string }>(
         `INSERT INTO documents (snapshot_id, kind, reader, about) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (snapshot_id, kind, reader, about) DO UPDATE SET status = 'waiting', content = NULL, created_at = now() RETURNING id`, [snapshot.id, kind, reader, about]);
+         ON CONFLICT (snapshot_id, kind, reader, about) DO UPDATE SET status = 'waiting', content = NULL, edits = NULL, created_at = now() RETURNING id`, [snapshot.id, kind, reader, about]);
       await boss.insert(WRITE, [{ data: { documentId: id } }], { db: { executeSql: (sql, values) => tx.query(sql, values) } });
       return id;
     }),

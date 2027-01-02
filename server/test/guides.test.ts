@@ -129,7 +129,7 @@ test('a handover guide asks what the code can not answer, and never guesses it',
   const { doc, text } = await make('handover');
   const questions = doc.sections.find((s) => s.title === 'Questions for the author')!.blocks[1];
   assert.ok(questions.kind === 'table' && questions.rows.every((r) => r[1][0] === 'Not answered yet'));
-  assert.match(text, /PostgreSQL, and how do I get access\?/);
+  assert.match(text, /PostgreSQL, and how can someone get access\?/);
   assert.match(text, /real values of `DATABASE_PASSWORD` kept/);
 });
 

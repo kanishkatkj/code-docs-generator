@@ -2,9 +2,10 @@ import { connections as linksOf, fileRows, plural } from '../map/lists.ts';
 import type { CodeMap } from '../map/types.ts';
 import { atAGlance, connections, missing, packages, requestBlocks, routes, settings, sizes, tables, text, type Block, type Document, type Source, type Text } from './overview.ts';
 import type { Part, Written } from './readers.ts';
+import { questions, type Answers } from './questions.ts';
 import { exampleRoutes } from './request.ts';
 import { share, sumOf } from './sizes.ts';
-import { prose, sources } from './words.ts';
+import { backticks, prose, sources } from './words.ts';
 
 type Section = Document['sections'][number];
 
@@ -16,11 +17,11 @@ const MAX_REQUESTS = 3;
  * The long technical paper. The AI only wrote the sentences with a number behind them. The order, the
  * figures, the tables and everything about method, tests and limits come from the map.
  */
-export function paper({ name, repo, commit, map, skipped = [] }: Source, written: Written): Document {
+export function paper({ name, repo, commit, map, skipped = [], answers = {} }: Source, written: Written): Document {
   const words = (part: Part): Block[] => written.sections.filter((s) => s.part === part).map((s) => prose(s.sentences, written));
   const abstract = words('abstract');
   const body: (Section | undefined)[] = [
-    { title: 'Introduction', blocks: [...words('introduction'), text(`This paper describes ${name}${commit ? ' in version ' : ''}`, ...(commit ? [{ code: commit.slice(0, 7) }] : []), `, which has ${plural(sumOf(map.files), 'line')} of code in ${plural(map.files.length, 'file')}. It goes from the structure as a whole to the single parts, and ends with what the code can't tell.`)] },
+    { title: 'Introduction', blocks: [...(answers.problem ? [text('The author describes the purpose like this: ', ...backticks(answers.problem))] : []), ...words('introduction'), text(`This paper describes ${name}${commit ? ' in version ' : ''}`, ...(commit ? [{ code: commit.slice(0, 7) }] : []), `, which has ${plural(sumOf(map.files), 'line')} of code in ${plural(map.files.length, 'file')}. It goes from the structure as a whole to the single parts, and ends with what the code can't tell.`)] },
     method(written),
     { title: 'Structure', blocks: [text('The size of the project, without code that comes from packages.'), ...atAGlance(map).blocks, ...(sizes(map)?.blocks ?? []), ...(connections(map)?.blocks ?? []), ...mostUsed(map)] },
     folders(map, written),
@@ -29,13 +30,13 @@ export function paper({ name, repo, commit, map, skipped = [] }: Source, written
     section('Rules, limits and errors', words('rules')),
     tests(map),
     { title: 'Settings and packages', blocks: [...settings(map).blocks, ...(packages(map)?.blocks ?? [])] },
-    limits(map, skipped, written),
+    limits(map, skipped, written, answers),
   ];
   const numbered = body.filter((s) => s !== undefined).map((s, i): Section => {
     let heading = 0;
     return { title: `${i + 1}. ${s.title}`, blocks: s.blocks.map((b) => (b.kind === 'heading' ? { ...b, title: `${i + 1}.${++heading} ${b.title}` } : b)) };
   });
-  const proof = written.sources.length ? [{ ...sources(written), title: 'Sources' }] : [];
+  const proof = written.sections.some((s) => s.sentences.some((x) => x.sources.length)) ? [{ ...sources(written), title: 'Sources' }] : [];
   const sections = labelled(numbered);
   return {
     title: `${name}: technical paper`,
@@ -141,14 +142,18 @@ function tests(map: CodeMap): Section {
   ] };
 }
 
-function limits(map: CodeMap, skipped: { file: string; reason: string }[], { notes = [], silent = [] }: Written): Section {
+function limits(map: CodeMap, skipped: { file: string; reason: string }[], { notes = [], silent = [] }: Written, answers: Answers): Section {
+  const asked = questions(map).filter((q) => q.in.includes('paper'));
+  const open = asked.filter((q) => !answers[q.id]);
+  // The purpose is in the introduction already.
+  const answered = asked.filter((q) => answers[q.id] && q.id !== 'problem');
   return { title: 'Limits and open questions', blocks: [
     { kind: 'heading', title: 'What could not be read' },
     ...missing(map, skipped).blocks,
     ...(silent.length ? [text('For these files there is no checked fact, so the text leaves out what they do. They are still in the figures and tables. The longest come first:'), { kind: 'list', items: [...silent.slice(0, MAX_ROWS).map((file): Text => [{ file }]), ...(silent.length > MAX_ROWS ? [[`and ${silent.length - MAX_ROWS} more`]] : [])] } as Block] : []),
     { kind: 'heading', title: 'What only the author knows' },
-    text('The code doesn\'t contain these answers, so they are missing here on purpose:'),
-    { kind: 'list', items: [['Which problem the program should solve, and for whom'], ['Why it was built this way, and which other ways were considered'], ['How well it works, with measurements or the opinion of users'], ['What should be built next']] },
+    ...(answered.length ? [text('The code doesn\'t contain these answers. They come from the author and could not be checked.'), { kind: 'table', title: 'Answers of the author', head: ['Question', 'Answer'], rows: answered.map((q) => [q.text, backticks(answers[q.id])]) } as Block] : []),
+    ...(open.length ? [text(`The code doesn't contain ${answered.length ? 'these either, and they are not answered yet' : 'these answers, so they are missing here on purpose'}:`), { kind: 'list', items: open.map((q) => q.text) } as Block] : []),
     ...(notes.length ? [
       { kind: 'heading', title: 'Notes the author left in the code' } as Block,
       text('Comments marked as TODO or FIXME, word for word. Some may be out of date.'),

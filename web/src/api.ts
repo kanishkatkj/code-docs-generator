@@ -1,3 +1,5 @@
+import type { Edits } from '../../server/src/documents/edits.ts';
+import type { Answers } from '../../server/src/documents/questions.ts';
 import type { Kind, Reader, Written } from '../../server/src/documents/readers.ts';
 import type { CodeMap } from '../../server/src/map/types.ts';
 
@@ -22,6 +24,8 @@ export interface Project extends ProjectInfo {
   skipped: { file: string; reason: string }[];
   hidden: { file: string; line: number }[];
   map: CodeMap;
+  /** To questions the code can't answer. */
+  answers: Answers;
 }
 
 /** How many files the AI has read. */
@@ -49,6 +53,8 @@ export interface SavedDocument {
   about: string;
   status: 'waiting' | 'done' | 'failed';
   content: Written | null;
+  /** What the person changed in it. */
+  edits: Edits | null;
 }
 
 export class ApiError extends Error {
@@ -71,7 +77,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const send = (method: string) => <T>(path: string, body: unknown) => call<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const post = send('POST');
+const put = send('PUT');
 
 export const api = {
   /** Nobody when not signed in. */
@@ -92,6 +100,8 @@ export const api = {
   facts: (id: string) => call<Explained[]>(`/projects/${id}/facts`),
   documents: (id: string) => call<SavedDocument[]>(`/projects/${id}/documents`),
   write: (id: string, { kind, reader, about }: Pick<SavedDocument, 'kind' | 'reader' | 'about'>) => post<{ id: string }>(`/projects/${id}/documents`, { kind, reader, about }),
+  edit: (id: string, document: string, edits: Edits | null) => put<void>(`/projects/${id}/documents/${document}`, { edits }),
+  answer: (id: string, answers: Answers) => put<Answers>(`/projects/${id}/answers`, { answers }),
   removeDocument: (id: string, document: string) => call<void>(`/projects/${id}/documents/${document}`, { method: 'DELETE' }),
   addLink: (link: string) => post<Project>('/projects/github', { link }),
   /** A folder is packed into a ZIP first. */

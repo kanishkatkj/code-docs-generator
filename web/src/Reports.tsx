@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import { hasReader, MAX_ABOUT, READERS, type Kind, type Reader } from '../../server/src/documents/readers.ts';
 import { readerName, report } from '../../server/src/documents/report.ts';
 import { api, messageOf, type Progress, type Project, type SavedDocument } from './api.ts';
+import { questions } from '../../server/src/documents/questions.ts';
 import { DocumentView } from './DocumentView.tsx';
+import { EditText } from './EditText.tsx';
+import { Questions } from './Questions.tsx';
 import type { Open } from './ProjectPage.tsx';
 
 const DOCUMENTS: Record<Kind, { name: string; detail: string; button: string; note?: string }> = {
@@ -17,7 +20,7 @@ const DOCUMENTS: Record<Kind, { name: string; detail: string; button: string; no
 const nameOf = (d: SavedDocument) => !hasReader(d.kind) ? DOCUMENTS[d.kind].name : `${DOCUMENTS[d.kind].name} for ${readerName(d).replace(/^(A|An|Someone)\b/, (w) => w.toLowerCase())}`;
 
 /** All documents the AI writes. First it asks which one, and for some of them who it is for. */
-export function Reports({ project, selected, select, open }: { project: Project; selected?: string; select: (id?: string) => void; open: Open }) {
+export function Reports({ project, onAnswers, selected, select, open }: { project: Project; onAnswers: (answers: Project['answers']) => void; selected?: string; select: (id?: string) => void; open: Open }) {
   const [list, setList] = useState<SavedDocument[]>();
   const [progress, setProgress] = useState<Progress>();
   const [problem, setProblem] = useState('');
@@ -55,14 +58,17 @@ export function Reports({ project, selected, select, open }: { project: Project;
   }
 
   const current = list?.find((d) => d.id === selected);
+  const asked = useMemo(() => questions(project.map), [project.map]);
+  const answered = asked.filter((q) => project.answers[q.id]).length;
   const error = problem && <p className="problem" role="alert">{problem}</p>;
   if (!list || !progress) return error || <p>Loading…</p>;
+  if (selected === 'questions') return <div className="reports"><Questions project={project} onAnswers={onAnswers} /></div>;
   if (selected) {
     return (
       <div className="reports">
         <p><Link to="?view=reports">All documents</Link></p>
         {error}
-        {current ? <Shown key={current.id} project={project} document={current} open={open} again={() => write(current)} remove={() => remove(current.id)} /> : <p>This document doesn't exist anymore.</p>}
+        {current ? <Shown key={current.id} project={project} document={current} open={open} again={() => write(current)} remove={() => remove(current.id)} save={async (edits) => { await api.edit(project.id, current.id, edits); await load(); }} /> : <p>This document doesn't exist anymore.</p>}
       </div>
     );
   }
@@ -73,6 +79,10 @@ export function Reports({ project, selected, select, open }: { project: Project;
         : progress.waiting > 0 ? <p role="status">The AI is still reading the files. You can ask for a document when it's finished.</p>
         : !progress.done ? <p>These documents are made from facts about your code, so the AI has to read it first. <Link to="?view=explained">Start that under “In words”</Link>.</p>
         : <Ask write={write} />}
+      <section>
+        <h2>Questions only you can answer</h2>
+        <p>The code doesn't say why it was built or who to ask. You answered {answered} of {asked.length}. <Link to="?view=reports&report=questions">{answered ? 'See your answers' : 'Answer them'}</Link></p>
+      </section>
       {list.length > 0 && (
         <section>
           <h2>Written so far</h2>
@@ -125,17 +135,30 @@ function Ask({ write }: { write: (order: { kind: Kind; reader: Reader; about: st
   );
 }
 
-function Shown({ project, document: d, open, again, remove }: { project: Project; document: SavedDocument; open: Open; again: () => void; remove: () => void }) {
-  const doc = useMemo(() => d.content && report(project, d, d.content), [project, d.content]);
-  const actions = <p className="actions"><button className="link" onClick={again}>Write it again</button> <button className="link" onClick={remove}>Delete it</button></p>;
+function Shown({ project, document: d, open, again, remove, save }: { project: Project; document: SavedDocument; open: Open; again: () => void; remove: () => void; save: (edits: SavedDocument['edits']) => Promise<void> }) {
+  const doc = useMemo(() => d.content && report(project, d, d.content, d.edits), [project, d.content, d.edits]);
+  const [editing, setEditing] = useState(false);
+  // Both would delete what the person changed, so they ask first.
+  const [losing, setLosing] = useState<'again' | 'remove'>();
+  const actions = losing ? (
+    <p key="losing" className="actions" role="alert">Your changes to this text will be lost. <button className="link" onClick={() => { setLosing(undefined); (losing === 'again' ? again : remove)(); }}>{losing === 'again' ? 'Write it again anyway' : 'Delete it anyway'}</button> <button className="link" autoFocus onClick={() => setLosing(undefined)}>Keep my text</button></p>
+  ) : (
+    <p className="actions">
+      {!!d.content?.sections.length && <button className="link" onClick={() => setEditing(true)}>Edit the text</button>}
+      {(d.kind === 'handover' || d.kind === 'paper') && <Link to="?view=reports&report=questions">Answer the open questions</Link>}
+      <button className="link" onClick={d.edits ? () => setLosing('again') : again}>Write it again</button>
+      <button className="link" onClick={d.edits ? () => setLosing('remove') : remove}>Delete it</button>
+    </p>
+  );
   if (d.status === 'waiting') return <><h2>{nameOf(d)}</h2><p role="status">This is being written, and every sentence is checked. It usually takes {hasReader(d.kind) ? 'less than a minute' : 'a few minutes'}. You can leave this page in the meantime.</p></>;
   if (!doc) return <><h2>{nameOf(d)}</h2><p>This could not be written.</p>{actions}</>;
+  if (editing) return <><h2>{nameOf(d)}</h2><EditText written={d.content!} edits={d.edits} save={save} close={() => setEditing(false)} /></>;
   return (
     <>
       <h2>{nameOf(d)}</h2>
+      {actions}
       {!d.content!.sections.length && <p>No sentence passed the checks, so there is no text. It can help to choose another reader, or to let the AI read more files.</p>}
       <DocumentView doc={doc} name={`${project.name}-${d.kind}${hasReader(d.kind) ? `-${d.reader}` : ''}`} open={open} />
-      {actions}
     </>
   );
 }

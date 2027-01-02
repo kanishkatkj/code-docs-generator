@@ -3,9 +3,10 @@ import type { CodeMap } from '../map/types.ts';
 import { folderDiagram } from './diagram.ts';
 import { connections, oneRequest, settings, tables, text, type Block, type Document, type Piece, type Source, type Text } from './overview.ts';
 import type { Part, Written } from './readers.ts';
+import { questions } from './questions.ts';
 import { run, services, startScript, type Setup } from './setup.ts';
 import { sumOf } from './sizes.ts';
-import { prose, sources } from './words.ts';
+import { backticks, prose, sources } from './words.ts';
 
 type Section = Document['sections'][number];
 
@@ -21,7 +22,7 @@ const section = (title: string, blocks: (Block | undefined)[]): Section | undefi
 };
 const join = (pieces: Piece[]): Text => pieces.flatMap((p, i) => (i ? [', ', p] : [p]));
 const wordsOf = (written: Written) => (part: Part): Block[] => written.sections.filter((s) => s.part === part).map((s) => prose(s.sentences, written));
-const proof = (written: Written) => (written.sources.length ? { ...sources(written), aside: true } : undefined);
+const proof = (written: Written) => (written.sections.some((s) => s.sentences.some((x) => x.sources.length)) ? { ...sources(written), aside: true } : undefined);
 const linked = ({ repo, commit }: Source) => (repo && commit ? { source: { repo, commit } } : {});
 const present = (sections: (Section | undefined)[]) => sections.filter((s) => s !== undefined);
 
@@ -39,10 +40,11 @@ export function readme(source: Source, written: Written): Document {
     intro: ['A first version of a README. The saved file doesn\'t have the source numbers or the list of sources. Read it before you use it, and add what only you know, like why you built this and a screenshot.'],
     sections: present([
       section('About', [
+        source.answers?.problem ? text(...backticks(source.answers.problem)) : undefined,
         setup?.description && text(setup.description.text, /[.!?]$/.test(setup.description.text) ? '' : '.'),
         ...wordsOf(written)('introduction'),
       ].filter((b) => !!b)),
-      features && { title: 'Features', blocks: [{ kind: 'list', items: features.sentences.map((s) => (prose([{ ...s, text: asFeature(s.text) }], written) as Extract<Block, { kind: 'text' }>).text) }] },
+      features && { title: 'Features', blocks: [{ kind: 'list', items: features.sentences.map((s) => (prose([{ ...s, text: s.sources.length ? asFeature(s.text) : s.text }], written) as Extract<Block, { kind: 'text' }>).text) }] },
       main.length ? section('Built with', [text(...join(main.slice(0, MAX_PACKAGES).map((code) => ({ code }))), ...(main.length > MAX_PACKAGES ? [` and ${main.length - MAX_PACKAGES} more packages`] : []), '.')]) : undefined,
       section('Getting started', start(source, setup)),
       section('Settings', settingRows(map).length ? settings(map).blocks : []),
@@ -136,6 +138,7 @@ export function architecture(source: Source, written: Written): Document {
         ...words('introduction'),
         text(`It has ${plural(known.size, 'file')} of code in ${plural(new Set(known.values()).size, 'folder')}${map.routes.length ? `, and answers ${plural(map.routes.length, 'kind')} of requests` : ''}${map.tables?.length ? `. It stores its data in ${plural(map.tables.length, 'database table')}` : ''}.`),
       ]),
+      source.answers?.why ? section('Why it was built this way', [text('In the words of the author: ', ...backticks(source.answers.why))]) : undefined,
       fits && { title: 'How the parts connect', blocks: fits.blocks },
       section('What each part does', parts.flatMap((p): Block[] => {
         const others = [...uses.get(p.title) ?? []].sort();
@@ -174,7 +177,7 @@ export function handover(source: Source, written: Written): Document {
       section('Unfinished', [
         ...(notes.length ? [text('Notes the author left in the code, word for word. Some may be out of date.'), { kind: 'table', head: ['Note', 'Code'], rows: notes.map((n) => [[n.text], [{ file: n.file, lines: n.lines }]]) } as Block] : [text('There are no TODO or FIXME notes in the code. That doesn\'t mean that everything is finished.')]),
       ]),
-      { title: 'Questions for the author', blocks: [text('The code doesn\'t have these answers. Ask before the person leaves, and write down where a password is kept, never the password itself.'), { kind: 'table', head: ['Question', 'Answer'], rows: questions(map, outside).map((q) => [q, ['Not answered yet']]) }] },
+      { title: 'Questions for the author', blocks: [text('The code doesn\'t have these answers, so they can only come from the author. Ask before the person leaves, and write down where a password is kept, never the password itself.'), { kind: 'table', head: ['Question', 'Answer'], rows: questions(map).filter((q) => q.in.includes('handover')).map((q) => [q.text, source.answers?.[q.id] ? backticks(source.answers[q.id]) : ['Not answered yet']]) }] },
       proof(written),
     ]),
   };
@@ -245,18 +248,5 @@ function risks(map: CodeMap): Block[] {
   return [
     text('Files that many others use, or that are long. Ones that no test uses directly count double. This is a rule of thumb, and it says nothing about how good the code is.'),
     { kind: 'table', head: ['File', 'Used by', 'Lines', 'Used directly by a test'], rows: list.map((f) => [[{ file: f.file }], [plural(f.usedBy, 'file')], [f.lines.toLocaleString('en')], [f.tested ? 'Yes' : 'No']]) },
-  ];
-}
-
-function questions(map: CodeMap, outside: ReturnType<typeof services>): Text[] {
-  const secret = settingRows(map).filter((s) => /(KEY|SECRET|TOKEN|PASS(WORD)?|CREDENTIAL)/i.test(s.name) && !/(EXPIR|MINUTES|HOURS|DAYS|SECONDS|LENGTH|_TTL)/i.test(s.name)).slice(0, 8);
-  return [
-    ['Which problem does this solve, and who uses it?'],
-    ['Why was it built this way, and what was tried before?'],
-    ['What is broken or unfinished right now?'],
-    ['Where does it run, and how does a new version get there?'],
-    ...outside.map((s): Text => [`Who owns the account or server for ${s.name.replace(/^An /, 'the ')}, and how do I get access?`]),
-    ...(secret.length ? [['Where are the real values of ', ...join(secret.map((s) => ({ code: s.name }))), ' kept?'] as Text] : []),
-    ['Who can I ask when something goes wrong?'],
   ];
 }

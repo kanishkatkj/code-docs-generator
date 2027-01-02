@@ -1,9 +1,11 @@
 import { atAGlance, connections, oneRequest, packages, routes, settings, sizes, tables, text, type Document, type Source } from './overview.ts';
+import { ownSentences, withEdits, type Edits } from './edits.ts';
 import { READERS, type Kind, type Reader, type Written } from './readers.ts';
 import { folderDiagram } from './diagram.ts';
 import { architecture, handover, readme } from './guides.ts';
 import { paper } from './paper.ts';
 import { prose, sources } from './words.ts';
+import { plural } from '../map/lists.ts';
 import type { CodeMap } from '../map/types.ts';
 
 type Section = Document['sections'][number];
@@ -17,7 +19,14 @@ interface Order {
 export const readerName = ({ reader, about }: Pick<Order, 'reader' | 'about'>) => (reader === 'other' && about ? about : READERS[reader].name);
 
 /** Puts what the AI wrote together with tables and diagrams that fit the reader. Those come from the map, so no AI can get them wrong. */
-export function report(source: Source, order: Order, written: Written): Document {
+export function report(source: Source, order: Order, original: Written, edits?: Edits | null): Document {
+  const written = withEdits(original, edits);
+  const doc = build(source, order, written);
+  const own = ownSentences(written);
+  return own ? { ...doc, intro: [...doc.intro, ` ${plural(own, 'sentence has', 'sentences have')} no number. The author wrote or changed ${own === 1 ? 'it' : 'them'}, and ${own === 1 ? 'it was' : 'they were'} not checked against the code.`] } : doc;
+}
+
+function build(source: Source, order: Order, written: Written): Document {
   if (order.kind === 'paper') return paper(source, written);
   if (order.kind === 'readme') return readme(source, written);
   if (order.kind === 'architecture') return architecture(source, written);
@@ -30,7 +39,7 @@ export function report(source: Source, order: Order, written: Written): Document
     ...(repo && commit && { source: { repo, commit } }),
     large: order.reader === 'older',
     intro: ['Written by an AI from facts that were checked against the code', ...(commit ? [', version ', { code: commit.slice(0, 7) }] : []), '. Each number leads to the lines behind a sentence. A check can miss a mistake, so look there when it matters.'],
-    sections: [...words, ...pictures.filter((s) => s !== undefined), ...(words.length ? [sources(written)] : [])],
+    sections: [...words, ...pictures.filter((s) => s !== undefined), ...(written.sections.some((s) => s.sentences.some((x) => x.sources.length)) ? [sources(written)] : [])],
   };
 }
 

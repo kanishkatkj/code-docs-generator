@@ -18,11 +18,11 @@ export function madeUpAi(read: Answer, check: Answer = allProven, write: Answer 
 /** Agrees with every statement it is asked about. */
 export const allProven: Answer = () => ({ shows: 'It does this.', proven: true });
 
-/** Takes the first four facts for each part, and repeats them word for word. */
+/** Takes the first five facts for each part, and repeats them word for word. */
 export const writing: Answer = (text, _signal, instructions = '') => {
   if (instructions.startsWith('You rewrite')) return { sentence: 'People can use it.' };
   const facts = [...text.matchAll(/^(\d+)\. (.+)$/gm)];
-  if (planned.test(text)) return Object.fromEntries([1, 2, 3, 4].map((n) => [`part${n}`, facts.slice(0, 4).map((f) => Number(f[1]))]));
+  if (planned.test(text)) return Object.fromEntries([1, 2, 3, 4].map((n) => [`part${n}`, facts.slice(0, 5).map((f) => Number(f[1]))]));
   return { sentences: facts.map((f) => ({ facts: [Number(f[1])], sentence: f[2] })) };
 };
 /** When choosing, the facts come with their files. */

@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import type { Ai } from '../src/ai.ts';
 import { startJobs } from '../src/jobs.ts';
 import { readSavedFile } from '../src/reader.ts';
-import { madeUpAi, reading } from './made-up-ai.ts';
+import { madeUpAi, reading, writing } from './made-up-ai.ts';
 import { db, running, startServer } from './server.ts';
 
 // One queue for all tests here. Each test sets how the AI behaves.
@@ -168,7 +168,9 @@ const written = async (p: Awaited<ReturnType<typeof project>>) => {
 };
 
 test('writes a summary in the background, and again when asked', async (t) => {
-  const made = madeUpAi(honest);
+  // Nothing is written before both requests are in. Otherwise the second one could come after the text is done, and start a new one.
+  const both = Promise.withResolvers<void>();
+  const made = madeUpAi(honest, undefined, async (...of) => { await both.promise; return writing(...of); });
   current = made.ai;
   const p = await project(t);
   const ask = (body: object = order) => p.v.post(`/projects/${p.id}/documents`, body);
@@ -177,6 +179,7 @@ test('writes a summary in the background, and again when asked', async (t) => {
   await p.finished();
 
   const [first, second] = await Promise.all([ask(), ask()]);
+  both.resolve();
   assert.deepEqual([first.status, second.body.id], [202, first.body.id]);
   const [d] = await written(p);
   assert.deepEqual([d.kind, d.reader, d.status, d.content.sections[0].title], ['summary', 'developer', 'done', 'In short']);
@@ -233,4 +236,57 @@ test('documents need a known reader, and belong to one person', async (t) => {
   assert.equal((await other.post(`/projects/${p.id}/documents`, order)).status, 404);
   assert.equal((await other.raw(`${p.url}/documents/${d.id}`, { method: 'DELETE' })).status, 404);
   assert.equal((await p.v.raw(`${p.url}/documents/nonsense`, { method: 'DELETE' })).status, 404);
+});
+
+const put = (v: Awaited<ReturnType<typeof project>>['v'], path: string, body: unknown) => v.raw(path, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+test('a person can change a text, take it back, and loses the changes when it is written again', async (t) => {
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  await p.read();
+  await p.finished();
+  await p.v.post(`/projects/${p.id}/documents`, order);
+  const [d] = await written(p);
+  const before: string[][] = d.content.sections.map((s: any) => s.sentences.map((x: any) => x.text));
+  const url = `${p.url}/documents/${d.id}`;
+  const mine = before.map((s, i) => (i ? s : [' My\nown \0words. ', '  ', ...s]));
+  assert.equal((await put(p.v, url, { edits: mine })).status, 204);
+  let [now] = await written(p);
+  assert.deepEqual(now.edits[0], ['My own words.', ...before[0]]);
+  assert.deepEqual(now.content, d.content);
+  // Nothing changed is the same as no changes.
+  for (const edits of [before, null]) {
+    await put(p.v, url, { edits: mine });
+    assert.equal((await put(p.v, url, { edits })).status, 204);
+    assert.equal((await written(p))[0].edits, null);
+  }
+  for (const edits of [undefined, 'x', [['x'.repeat(1001)]], [Array(61).fill('x')]]) assert.equal((await put(p.v, url, { edits })).status, 400);
+  assert.equal((await put(p.v, url, { edits: [...before, ['More.']] })).status, 409);
+  const key = await put(p.v, url, { edits: before.map(() => [`The key is ghp_${'a1'.repeat(20)}`]) });
+  assert.equal(key.status, 400);
+  assert.match(key.body.error, /password or key/);
+  const other = await p.server.user();
+  assert.equal((await put(other, url, { edits: mine })).status, 404);
+  assert.equal((await put(p.v, `${p.url}/documents/nonsense`, { edits: null })).status, 404);
+
+  await put(p.v, url, { edits: mine });
+  await p.v.post(`/projects/${p.id}/documents`, order);
+  [now] = await written(p);
+  assert.equal(now.edits, null);
+});
+
+test('answers are saved for the project, one by one, and can be deleted', async (t) => {
+  current = madeUpAi(honest).ai;
+  const p = await project(t);
+  const url = `${p.url}/answers`;
+  const saved = async () => (await p.v.raw(p.url)).body.answers;
+  assert.deepEqual(await saved(), {});
+  assert.deepEqual((await put(p.v, url, { answers: { why: 'It\nwas fast.', problem: 'Lost notes.' } })).body, { why: 'It was fast.', problem: 'Lost notes.' });
+  await put(p.v, url, { answers: { why: ' ' } });
+  assert.deepEqual(await saved(), { problem: 'Lost notes.' });
+  // All or nothing, so a wrong one doesn't leave half of them saved.
+  for (const answers of [{ why: 'Yes', nonsense: 'x' }, { why: 'x'.repeat(2001) }, { why: 1 }, { why: 'postgres://me:hunter22@db/notes' }, undefined]) assert.equal((await put(p.v, url, { answers })).status, 400);
+  assert.deepEqual(await saved(), { problem: 'Lost notes.' });
+  assert.equal((await put(await p.server.user(), url, { answers: { why: 'x' } })).status, 404);
+  assert.equal((await p.v.raw(p.url, { method: 'DELETE' })).status, 204);
 });

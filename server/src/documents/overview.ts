@@ -1,3 +1,4 @@
+import type { Answers } from './questions.ts';
 import { fileRows, plural, settingRows, sharedSteps } from '../map/lists.ts';
 import type { CodeMap, Guard } from '../map/types.ts';
 import { exampleRoute, followRequest } from './request.ts';
@@ -44,6 +45,8 @@ export interface Source {
   commit?: string | null;
   map: CodeMap;
   skipped?: { file: string; reason: string }[];
+  /** What the author said about things the code can't tell. */
+  answers?: Answers;
 }
 
 /** The document as it is saved in a file. */
